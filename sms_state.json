@@ -1,0 +1,294 @@
+{
+    "serp": {
+        "status": "online",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "serp",
+            "url": "https:\/\/threeq.onlineserp.com\/serp\/",
+            "status": "online",
+            "reason": "OK",
+            "http_code": 200,
+            "connect_ms": 350,
+            "ttfb_ms": 1034,
+            "total_ms": 1648,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1453",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "svr2": {
+        "status": "slow",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "svr2",
+            "url": "https:\/\/anandasuper.onlineserp.com\/svr2\/",
+            "status": "slow",
+            "reason": "Slow response (2053 ms)",
+            "http_code": 200,
+            "connect_ms": 157,
+            "ttfb_ms": 814,
+            "total_ms": 2053,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1452",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "svr3": {
+        "status": "online",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "svr3",
+            "url": "https:\/\/wickramanew.onlineserp.com\/svr3\/",
+            "status": "online",
+            "reason": "OK",
+            "http_code": 200,
+            "connect_ms": 191,
+            "ttfb_ms": 814,
+            "total_ms": 1237,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1471",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "svr4": {
+        "status": "online",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "svr4",
+            "url": "https:\/\/acpl.onlineserp.com\/svr4\/",
+            "status": "online",
+            "reason": "OK",
+            "http_code": 200,
+            "connect_ms": 225,
+            "ttfb_ms": 1240,
+            "total_ms": 1650,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1472",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "svr5": {
+        "status": "slow",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "svr5",
+            "url": "https:\/\/delmo.onlineserp.com\/svr5_dev\/",
+            "status": "slow",
+            "reason": "Slow response (2252 ms)",
+            "http_code": 200,
+            "connect_ms": 254,
+            "ttfb_ms": 1659,
+            "total_ms": 2252,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1473",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "svr7": {
+        "status": "slow",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "svr7",
+            "url": "https:\/\/araliyacity.onlineserp.com\/svr7\/",
+            "status": "slow",
+            "reason": "Slow response (2656 ms)",
+            "http_code": 200,
+            "connect_ms": 276,
+            "ttfb_ms": 1270,
+            "total_ms": 2656,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1477",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "tea": {
+        "status": "online",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "tea",
+            "url": "https:\/\/agilma.onlineserp.com\/tea\/",
+            "status": "online",
+            "reason": "OK",
+            "http_code": 200,
+            "connect_ms": 303,
+            "ttfb_ms": 1442,
+            "total_ms": 1938,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1478",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "svr10": {
+        "status": "down",
+        "down_since": 1796469106,
+        "alerted": true,
+        "is_db": true
+    },
+    "sampath": {
+        "status": "online",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "sampath",
+            "url": "https:\/\/sampathsuper.onlineserp.com\/sampath\/",
+            "status": "online",
+            "reason": "OK",
+            "http_code": 200,
+            "connect_ms": 326,
+            "ttfb_ms": 1442,
+            "total_ms": 1942,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.6.85,1456",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    },
+    "kasuuuu": {
+        "status": "down",
+        "down_since": 1796629877,
+        "down_count": 3,
+        "alerted": false,
+        "is_db": true,
+        "last_check_ts": 1796629903,
+        "last_result": {
+            "name": "kasuuuu",
+            "url": "sss",
+            "status": "slow",
+            "reason": "Verifying down (3\/6): DB Down (232332)",
+            "http_code": 0,
+            "connect_ms": 0,
+            "ttfb_ms": 0,
+            "total_ms": 2703,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": false,
+                "db_name": "232332"
+            }
+        }
+    },
+    "athukorala": {
+        "status": "online",
+        "down_since": 0,
+        "down_count": 0,
+        "alerted": false,
+        "is_db": false,
+        "last_check_ts": 1796668217,
+        "last_result": {
+            "name": "athukorala",
+            "url": "http:\/\/athukoralagroup.serp.lk\/serp\/",
+            "status": "online",
+            "reason": "OK",
+            "http_code": 200,
+            "connect_ms": 348,
+            "ttfb_ms": 430,
+            "total_ms": 839,
+            "slow_ms": 2000,
+            "hung_ms": 5000,
+            "check_interval": 5,
+            "db_info": {
+                "db_ok": true,
+                "db_name": "124.43.76.104",
+                "blocked": 0,
+                "long_queries": 0
+            },
+            "last_checked": "2026-12-08 00:00:17",
+            "just_checked": false
+        }
+    }
+}

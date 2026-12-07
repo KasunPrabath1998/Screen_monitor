@@ -1,0 +1,101 @@
+[
+    {
+        "name": "serp",
+        "url": "https://threeq.onlineserp.com/serp/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1453",
+        "db_name": "master",
+        "db_user": "dev1",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "svr2",
+        "url": "https://anandasuper.onlineserp.com/svr2/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1452",
+        "db_name": "master",
+        "db_user": "dev1",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "svr3",
+        "url": "https://wickramanew.onlineserp.com/svr3/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1471",
+        "db_name": "master",
+        "db_user": "dev",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "svr4",
+        "url": "https://acpl.onlineserp.com/svr4/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1472",
+        "db_name": "master",
+        "db_user": "dev",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "svr5",
+        "url": "https://delmo.onlineserp.com/svr5_dev/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1473",
+        "db_name": "master",
+        "db_user": "dev",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "svr7",
+        "url": "https://araliyacity.onlineserp.com/svr7/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1477",
+        "db_name": "master",
+        "db_user": "dev",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "tea",
+        "url": "https://agilma.onlineserp.com/tea/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1478",
+        "db_name": "master",
+        "db_user": "dev",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "sampath",
+        "url": "https://sampathsuper.onlineserp.com/sampath/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.6.85,1456",
+        "db_name": "master",
+        "db_user": "dev",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "athukorala",
+        "url": "http://athukoralagroup.serp.lk/serp/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "124.43.76.104",
+        "db_name": "master",
+        "db_user": "dev3",
+        "db_pass": ".o0O(o,=sKQI~f5"
+    }
+]

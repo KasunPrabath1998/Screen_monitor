@@ -1,0 +1,1 @@
+http://127.0.0.1/serp/server_monitor/monitor_api.php?action=check&from_worker=1

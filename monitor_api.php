@@ -1,0 +1,666 @@
+<?php
+@ini_set('display_errors', '0');
+error_reporting(0);
+@set_time_limit(120);
+if (php_sapi_name() !== 'cli' && !headers_sent()) {
+    header('Content-Type: application/json');
+}
+date_default_timezone_set('Asia/Colombo');
+
+$servers_file = __DIR__ . '/servers.json';
+$sms_state_file = __DIR__ . '/sms_state.json';
+$sms_numbers_file = __DIR__ . '/sms_numbers.json';
+
+$action = isset($_GET['action']) ? $_GET['action'] : 'check';
+$sms_ip = 'supervision.lk';
+//$sms_ip = 'supervision.lk';
+
+
+function loadServers($file) {
+    if (!file_exists($file)) {
+        return array();
+    }
+    $data = json_decode(file_get_contents($file), true);
+    return is_array($data) ? $data : array();
+}
+
+function loadSmsNumbers($file, $fallbackList) {
+    if (file_exists($file)) {
+        $data = json_decode(file_get_contents($file), true);
+        if (is_array($data)) {
+            return $data;
+        }
+    }
+    $list = array();
+    foreach ($fallbackList as $n) {
+        $num = trim((string)$n);
+        if ($num !== '') {
+            $list[] = array('name' => '', 'number' => $num);
+        }
+    }
+    return $list;
+}
+
+function sendDownSms($mobileNumbers, $msgText) {
+    global $sms_ip;
+    if (!is_array($mobileNumbers)) {
+        $mobileNumbers = array($mobileNumbers);  
+    }
+    $message = urlencode($msgText);
+    $mh = curl_multi_init();
+    $handles = array();
+
+    foreach ($mobileNumbers as $item) {
+        $rawNum = is_array($item) ? (isset($item['number']) ? $item['number'] : '') : $item;
+        $mobileNumber = trim((string)$rawNum); 
+        if ($mobileNumber === '') {
+            continue;
+        }
+       
+        $url = "https://{$sms_ip}/sms/send_sms.php?api_key=5494031051&number=$mobileNumber&message=$message";
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_multi_add_handle($mh, $ch);
+        $handles[$mobileNumber] = $ch;
+    }
+
+    if (empty($handles)) {
+        curl_multi_close($mh);
+        return false;
+    }
+
+    $running = null;
+    do {
+        curl_multi_exec($mh, $running);
+        if ($running > 0) {
+            curl_multi_select($mh, 0.2);
+        }
+    } while ($running > 0);
+
+    $any_ok = false;
+    foreach ($handles as $mobileNumber => $ch) {
+        $resp = curl_multi_getcontent($ch);
+        $err = curl_error($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_multi_remove_handle($mh, $ch);
+        curl_close($ch);
+
+        if ($err === '' && trim((string)$resp) === '0') {
+            $any_ok = true;
+        }
+        $log_file = __DIR__ . '/sms_log.txt';
+        $log_line = '[' . date('Y-m-d H:i:s') . '] TO=' . $mobileNumber . ' HTTP=' . $code . ' RESP=' . trim((string)$resp) . ($err !== '' ? ' ERR=' . $err : '') . ' | ' . $msgText . "\n";
+        @file_put_contents($log_file, $log_line, FILE_APPEND);
+    }
+
+    curl_multi_close($mh);
+    return $any_ok;
+}
+
+if ($action === 'check_env') {
+    echo json_encode(array(
+        'php_version' => phpversion(),
+        'curl' => function_exists('curl_init'),
+        'sqlsrv' => function_exists('sqlsrv_connect')
+    ));
+    exit;
+}
+
+if ($action === 'get_servers') {
+    echo json_encode(array('servers' => loadServers($servers_file)));
+    exit;
+}
+
+if ($action === 'get_sms_numbers') {
+    echo json_encode(array('numbers' => loadSmsNumbers($sms_numbers_file, $sms_mobiles)));
+    exit;
+}
+
+if ($action === 'save_sms_numbers') {
+    $raw = file_get_contents('php://input');
+    $input = json_decode($raw, true);
+    if (!is_array($input) || !isset($input['numbers']) || !is_array($input['numbers'])) {
+        http_response_code(400);
+        echo json_encode(array('ok' => false, 'message' => 'Invalid number list'));
+        exit;
+    }
+
+    $clean = array();
+    foreach ($input['numbers'] as $row) {
+        $name = trim(isset($row['name']) ? $row['name'] : '');
+        $number = trim(isset($row['number']) ? $row['number'] : '');
+        if ($number === '') {
+            continue;
+        }
+        $clean[] = array(
+            'name' => $name,
+            'number' => $number
+        );
+    }
+
+    file_put_contents($sms_numbers_file, json_encode($clean, JSON_PRETTY_PRINT));
+    echo json_encode(array('ok' => true, 'numbers' => $clean));
+    exit;
+}
+
+if ($action === 'save_servers') {
+    $raw = file_get_contents('php://input');
+    $input = json_decode($raw, true);
+    if (!is_array($input) || !isset($input['servers']) || !is_array($input['servers'])) {
+        http_response_code(400);
+        echo json_encode(array('ok' => false, 'message' => 'Invalid server list'));
+        exit;
+    }
+
+    $clean = array();
+    foreach ($input['servers'] as $srv) {
+        $name = trim(isset($srv['name']) ? $srv['name'] : '');
+        $url = trim(isset($srv['url']) ? $srv['url'] : '');
+        if ($name === '' || $url === '') {
+            continue;
+        }
+        $clean[] = array(
+            'name' => $name,
+            'url' => $url,
+            'slow_ms' => isset($srv['slow_ms']) && (int)$srv['slow_ms'] > 0 ? (int)$srv['slow_ms'] : 2000,
+            'hung_ms' => isset($srv['hung_ms']) && (int)$srv['hung_ms'] > 0 ? (int)$srv['hung_ms'] : 5000,
+            'check_interval' => isset($srv['check_interval']) ? ((int)$srv['check_interval'] === 0 ? 0 : ((int)$srv['check_interval'] > 0 ? (int)$srv['check_interval'] : 5)) : 5,
+            'db_host' => trim(isset($srv['db_host']) ? $srv['db_host'] : ''),
+            'db_name' => trim(isset($srv['db_name']) ? $srv['db_name'] : ''),
+            'db_user' => trim(isset($srv['db_user']) ? $srv['db_user'] : ''),
+            'db_pass' => isset($srv['db_pass']) ? (string)$srv['db_pass'] : ''
+        );
+    }
+
+    file_put_contents($servers_file, json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    echo json_encode(array('ok' => true, 'servers' => $clean));
+    exit;
+}
+
+function isWorkerRunning() {
+    $w_lock = @fopen(__DIR__ . '/worker.lock', 'c');
+    if (!$w_lock) {
+        return false;
+    }
+    $can_lock = @flock($w_lock, LOCK_EX | LOCK_NB);
+    if ($can_lock) {
+        @flock($w_lock, LOCK_UN);
+        @fclose($w_lock);
+        return false;
+    }
+    @fclose($w_lock);
+    return true;
+}
+
+function ensureWorkerRunning() {
+    if (php_sapi_name() === 'cli') {
+        return;
+    }
+    if (isset($_SERVER['SCRIPT_NAME'])) {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $port = isset($_SERVER['SERVER_PORT']) ? (int)$_SERVER['SERVER_PORT'] : 80;
+        $script_dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+        $local_url = $scheme . '://127.0.0.1' . (($port !== 80 && $port !== 443) ? (':' . $port) : '') . $script_dir . '/monitor_api.php?action=check&from_worker=1';
+        @file_put_contents(__DIR__ . '/worker_url.txt', $local_url);
+    }
+    if (isset($_GET['from_worker']) && $_GET['from_worker'] === '1') {
+        return;
+    }
+    $worker_file = __DIR__ . DIRECTORY_SEPARATOR . 'worker.php';
+    if (!file_exists($worker_file) || isWorkerRunning()) {
+        return;
+    }
+    $php_exe = PHP_BINDIR . DIRECTORY_SEPARATOR . 'php.exe';
+    if (!file_exists($php_exe)) {
+        $php_exe = file_exists('C:\\xampp\\php\\php.exe') ? 'C:\\xampp\\php\\php.exe' : 'php';
+    }
+    if (stripos(PHP_OS, 'WIN') === 0) {
+        @pclose(@popen('start /B "" "' . $php_exe . '" -f "' . $worker_file . '" > NUL 2>&1', 'r'));
+    } else {
+        @exec('nohup ' . escapeshellarg($php_exe) . ' -f ' . escapeshellarg($worker_file) . ' >/dev/null 2>&1 &');
+    }
+}
+
+if (php_sapi_name() === 'cli' && !function_exists('sqlsrv_connect')) {
+    exit(0);
+}
+
+ensureWorkerRunning();
+
+$lock_fp = @fopen(__DIR__ . '/monitor.lock', 'c');
+if ($lock_fp) {
+    @flock($lock_fp, LOCK_EX);
+}
+
+$net_ch = curl_init();
+curl_setopt($net_ch, CURLOPT_URL, 'https://www.google.com/generate_204');
+curl_setopt($net_ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($net_ch, CURLOPT_CONNECTTIMEOUT, 3);
+curl_setopt($net_ch, CURLOPT_TIMEOUT, 5);
+curl_setopt($net_ch, CURLOPT_SSL_VERIFYPEER, false);
+curl_setopt($net_ch, CURLOPT_SSL_VERIFYHOST, false);
+curl_setopt($net_ch, CURLOPT_FRESH_CONNECT, true);
+curl_exec($net_ch);
+$net_errno = curl_errno($net_ch);
+$net_info = curl_getinfo($net_ch);
+$net_code = (int)$net_info['http_code'];
+$net_ms = (int)round($net_info['total_time'] * 1000);
+curl_close($net_ch);
+
+$net_status = 'online';
+$net_msg = 'Good (' . $net_ms . ' ms)';
+if ($net_errno !== 0 || $net_code === 0) {
+    $net_status = 'down';
+    $net_msg = 'No Internet / Disconnected';
+} else if ($net_ms >= 2500) {
+    $net_status = 'hung';
+    $net_msg = 'Very Weak / Unstable (' . $net_ms . ' ms)';
+} else if ($net_ms >= 1000) {
+    $net_status = 'slow';
+    $net_msg = 'Weak / Slow (' . $net_ms . ' ms)';
+}
+
+$force_check = isset($_GET['force']) && $_GET['force'] === '1';
+
+if ($net_status !== 'online') {
+    echo json_encode(array(
+        'checked_at' => date('Y-m-d H:i:s'),
+        'skipped_servers' => true,
+        'worker_running' => isWorkerRunning(),
+        'my_network' => array(
+            'status' => $net_status,
+            'ms' => $net_ms,
+            'message' => $net_msg
+        ),
+        'results' => array()
+    ));
+    exit;
+}
+
+$servers = loadServers($servers_file);
+$test_down = isset($_GET['test_down']) && $_GET['test_down'] === '1';
+$now_ts = time();
+$sms_state = file_exists($sms_state_file) ? json_decode(file_get_contents($sms_state_file), true) : array();
+if (!is_array($sms_state)) {
+    $sms_state = array();
+}
+
+$due_flags = array();
+$mh = curl_multi_init();
+$handles = array();
+
+foreach ($servers as $idx => $srv) {
+    $srv_key = $srv['name'];
+    $interval = isset($srv['check_interval']) ? (int)$srv['check_interval'] : 5;
+    $prev_entry = isset($sms_state[$srv_key]) && is_array($sms_state[$srv_key]) ? $sms_state[$srv_key] : array();
+    $last_check_ts = isset($prev_entry['last_check_ts']) ? (int)$prev_entry['last_check_ts'] : 0;
+    $has_cached = isset($prev_entry['last_result']) && is_array($prev_entry['last_result']);
+    if ($interval === 0 && !$force_check) {
+        $is_due = false;
+    } else {
+        $is_due = $force_check || $test_down || !$has_cached || $last_check_ts === 0 || ($now_ts - $last_check_ts) >= ($interval - 1);
+    }
+    $due_flags[$idx] = $is_due;
+
+    if (!$is_due || ($test_down && $idx === 0)) {
+        continue;
+    }
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $srv['url']);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+    curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 9);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'SERP-Monitor/1.0');
+    curl_setopt($ch, CURLOPT_FRESH_CONNECT, true);
+    curl_setopt($ch, CURLOPT_FORBID_REUSE, true);
+
+    curl_multi_add_handle($mh, $ch);
+    $handles[$idx] = $ch;
+}
+
+$running = null;
+do {
+    curl_multi_exec($mh, $running);
+    if ($running > 0) {
+        curl_multi_select($mh, 0.2);
+    }
+} while ($running > 0);
+
+$results = array();
+foreach ($servers as $idx => $srv) {
+    $interval = isset($srv['check_interval']) ? (int)$srv['check_interval'] : 5;
+    if (!$due_flags[$idx]) {
+        if (isset($sms_state[$srv['name']]['last_result']) && is_array($sms_state[$srv['name']]['last_result'])) {
+            $cached = $sms_state[$srv['name']]['last_result'];
+            $cached['check_interval'] = $interval;
+            $cached['just_checked'] = false;
+            $results[] = $cached;
+        } else {
+            $results[] = array(
+                'name' => $srv['name'],
+                'url' => $srv['url'],
+                'status' => 'slow',
+                'reason' => 'Paused (not checked yet)',
+                'http_code' => 0,
+                'connect_ms' => 0,
+                'ttfb_ms' => 0,
+                'total_ms' => 0,
+                'slow_ms' => isset($srv['slow_ms']) ? (int)$srv['slow_ms'] : 2000,
+                'hung_ms' => isset($srv['hung_ms']) ? (int)$srv['hung_ms'] : 5000,
+                'check_interval' => $interval,
+                'last_checked' => '-',
+                'just_checked' => false,
+                'db_info' => null
+            );
+        }
+        continue;
+    }
+    if ($test_down && $idx === 0) {
+        $results[] = array(
+            'name' => $srv['name'],
+            'url' => $srv['url'],
+            'status' => 'down',
+            'reason' => 'TEST: Simulated no response',
+            'http_code' => 0,
+            'connect_ms' => 0,
+            'ttfb_ms' => 0,
+            'total_ms' => 0,
+            'slow_ms' => isset($srv['slow_ms']) ? (int)$srv['slow_ms'] : 2000,
+            'hung_ms' => isset($srv['hung_ms']) ? (int)$srv['hung_ms'] : 5000,
+            'check_interval' => $interval,
+            'db_info' => null
+        );
+        continue;
+    }
+    $ch = $handles[$idx];
+    curl_multi_exec($mh, $running);
+
+    $errno = curl_errno($ch);
+    $err = curl_error($ch);
+    $info = curl_getinfo($ch);
+    $body = curl_multi_getcontent($ch);
+
+    $http_code = (int)$info['http_code'];
+    $connect_ms = (int)round($info['connect_time'] * 1000);
+    $ttfb_ms = (int)round($info['starttransfer_time'] * 1000);
+    $total_ms = (int)round($info['total_time'] * 1000);
+
+    $slow_ms = isset($srv['slow_ms']) ? (int)$srv['slow_ms'] : 2000;
+    $hung_ms = isset($srv['hung_ms']) ? (int)$srv['hung_ms'] : 5000;
+
+    $status = 'online';
+    $reason = 'OK';
+    $db_info = null;
+    $web_down = false;
+
+    // TCP connected but response timed out or took too long -> server is hung/stuck
+    if ($errno === CURLE_OPERATION_TIMEDOUT && $connect_ms > 0) {
+        $status = 'hung';
+        $reason = 'Response timed out (' . $total_ms . ' ms)';
+    } else if ($http_code === 504) {
+        $status = 'hung';
+        $reason = 'HTTP 504 Gateway Timeout';
+    } else if ($errno !== 0 || $http_code === 0) {
+        $status = 'down';
+        $web_down = true;
+        $reason = 'Web Server Down (' . ($err !== '' ? $err : 'Connection failed') . ')';
+    } else if ($http_code >= 500) {
+        $status = 'down';
+        $web_down = true;
+        $reason = 'Web Server Down (HTTP ' . $http_code . ' Server Error)';
+    } else if ($http_code >= 400) {
+        $status = 'down';
+        $web_down = true;
+        $reason = 'Web Server Down (HTTP ' . $http_code . ')';
+    } else if (strpos($body, 'SQLSTATE') !== false) {
+        $status = 'down';
+        $reason = 'Database connection failed';
+    } else if ($total_ms >= $hung_ms) {
+        $status = 'hung';
+        $reason = 'Very slow / Stuck (' . $total_ms . ' ms)';
+    } else if ($total_ms >= $slow_ms) {
+        $status = 'slow';
+        $reason = 'Slow response (' . $total_ms . ' ms)';
+    }
+
+    if ($body !== '' && $body[0] === '{') {
+        $hc = json_decode($body, true);
+        if (is_array($hc) && array_key_exists('db_ok', $hc)) {
+            $db_info = $hc;
+            if (!$hc['db_ok']) {
+                $status = 'down';
+                $reason = isset($hc['error']) ? $hc['error'] : 'DB check failed';
+            } else if (isset($hc['blocked']) && (int)$hc['blocked'] > 0) {
+                $status = 'hung';
+                $reason = 'DB Blocked queries: ' . (int)$hc['blocked'];
+            } else if (isset($hc['long_queries']) && (int)$hc['long_queries'] >= 3) {
+                $status = 'hung';
+                $reason = 'DB Long queries (>10s): ' . (int)$hc['long_queries'];
+            } else if (isset($hc['long_queries']) && (int)$hc['long_queries'] > 0 && $status === 'online') {
+                $status = 'slow';
+                $reason = 'DB Slow query (' . (int)$hc['long_queries'] . ' running >10s)';
+            }
+        }
+    }
+
+    $db_host = trim(isset($srv['db_host']) ? $srv['db_host'] : '');
+    if ($db_host !== '' && $db_info === null) {
+        $parts = preg_split('/[,:]/', $db_host);
+        $d_host = trim($parts[0]);
+        $d_port = isset($parts[1]) && (int)$parts[1] > 0 ? (int)$parts[1] : 1433;
+        $d_user = trim(isset($srv['db_user']) ? $srv['db_user'] : '');
+        $d_pass = isset($srv['db_pass']) ? (string)$srv['db_pass'] : '';
+        $d_name = trim(isset($srv['db_name']) ? $srv['db_name'] : '');
+
+        if (!function_exists('sqlsrv_connect')) {
+            $status = 'down';
+            $reason = 'DB Check Error: sqlsrv extension not enabled';
+            $db_info = array('db_ok' => false, 'db_name' => $db_host);
+        } else if ($d_user === '' || $d_pass === '') {
+            $status = 'down';
+            $reason = 'DB Check Error: db_user / db_pass missing';
+            $db_info = array('db_ok' => false, 'db_name' => $db_host);
+        } else {
+            $connInfo = array(
+                'UID' => $d_user,
+                'PWD' => $d_pass,
+                'Database' => $d_name !== '' ? $d_name : 'master',
+                'LoginTimeout' => 3,
+                'TrustServerCertificate' => true
+            );
+            $d_conn = @sqlsrv_connect($d_host . ',' . $d_port, $connInfo);
+            if ($d_conn === false) {
+                $status = 'down';
+                $reason = $web_down ? ('Web Server Down + DB Down (' . $db_host . ')') : ('DB Down (' . $db_host . ')');
+                $db_info = array('db_ok' => false, 'db_name' => $db_host);
+            } else {
+                $blocked_cnt = 0;
+                $long_cnt = 0;
+                $q_sql = "SELECT
+                    ISNULL(SUM(CASE WHEN blocking_session_id > 0 THEN 1 ELSE 0 END), 0) AS blocked_cnt,
+                    ISNULL(SUM(CASE WHEN total_elapsed_time > 10000 AND session_id <> @@SPID THEN 1 ELSE 0 END), 0) AS long_cnt
+                    FROM sys.dm_exec_requests WHERE session_id > 50";
+                $q_res = @sqlsrv_query($d_conn, $q_sql, array(), array('QueryTimeout' => 3));
+                if ($q_res !== false) {
+                    $q_row = sqlsrv_fetch_array($q_res, SQLSRV_FETCH_ASSOC);
+                    if (is_array($q_row)) {
+                        $blocked_cnt = (int)$q_row['blocked_cnt'];
+                        $long_cnt = (int)$q_row['long_cnt'];
+                    }
+                    sqlsrv_free_stmt($q_res);
+                } else {
+                    @sqlsrv_query($d_conn, 'SELECT 1', array(), array('QueryTimeout' => 3));
+                }
+
+                $db_info = array(
+                    'db_ok' => true,
+                    'db_name' => $db_host,
+                    'blocked' => $blocked_cnt,
+                    'long_queries' => $long_cnt
+                );
+                if (!$web_down) {
+                    if ($blocked_cnt > 0) {
+                        $status = 'hung';
+                        $reason = 'DB Blocked queries: ' . $blocked_cnt;
+                    } else if ($long_cnt >= 3) {
+                        $status = 'hung';
+                        $reason = 'DB Long queries (>10s): ' . $long_cnt;
+                    } else if ($long_cnt > 0 && $status === 'online') {
+                        $status = 'slow';
+                        $reason = 'DB Slow query (' . $long_cnt . ' running >10s)';
+                    }
+                }
+                @sqlsrv_close($d_conn);
+            }
+        }
+    }
+
+    $results[] = array(
+        'name' => $srv['name'],
+        'url' => $srv['url'],
+        'status' => $status,
+        'reason' => $reason,
+        'http_code' => $http_code,
+        'connect_ms' => $connect_ms,
+        'ttfb_ms' => $ttfb_ms,
+        'total_ms' => $total_ms,
+        'slow_ms' => $slow_ms,
+        'hung_ms' => $hung_ms,
+        'check_interval' => $interval,
+        'db_info' => $db_info
+    );
+
+    curl_multi_remove_handle($mh, $ch);
+    curl_close($ch);
+}
+
+curl_multi_close($mh);
+
+$down_required_count = 6;
+$checked_at = date('Y-m-d H:i:s', $now_ts);
+$sms_mobiles = loadSmsNumbers($sms_numbers_file, $sms_mobiles);
+
+foreach ($results as $idx => $r) {
+    if (!$due_flags[$idx]) {
+        continue;
+    }
+    $srv_key = $r['name'];
+    $prev = isset($sms_state[$srv_key]) ? $sms_state[$srv_key] : array();
+    if (!is_array($prev)) {
+        $prev = array(
+            'status' => (string)$prev,
+            'down_since' => $prev === 'down' ? $now_ts : 0,
+            'down_count' => $prev === 'down' ? $down_required_count : 0,
+            'alerted' => $prev === 'down'
+        );
+    }
+
+    $prev_st = isset($prev['status']) ? $prev['status'] : '';
+    $down_since = isset($prev['down_since']) ? (int)$prev['down_since'] : 0;
+    $down_count = isset($prev['down_count']) ? (int)$prev['down_count'] : 0;
+    $alerted = !empty($prev['alerted']);
+    $prev_is_db = !empty($prev['is_db']);
+    $results[$idx]['last_checked'] = $checked_at;
+    $results[$idx]['just_checked'] = false;
+
+    if ($r['status'] === 'down' && strpos($r['reason'], 'DB Check Error:') !== 0) {
+        $is_db_down = (strpos($r['reason'], 'DB Down') === 0 || strpos($r['reason'], 'Database') !== false);
+        if ($prev_st !== 'down' || $down_since === 0) {
+            $down_since = $now_ts;
+            $down_count = 1;
+            $alerted = false;
+        } else {
+            $down_count++;
+        }
+        $srv_label = (strtolower($r['name']) === 'serp') ? '' : (' ' . $r['name']);
+        if (!$alerted && $down_count >= $down_required_count) {
+            $clean_reason = str_replace(array('https://', 'http://', '|'), '', $r['reason']);
+            $prefix = $is_db_down ? 'SERP SERVER DATABASE DOWN' : 'SERP SERVER DOWN';
+            $msg_text = $prefix . $srv_label . ' at ' . $checked_at . ' - ' . $clean_reason;
+            if (sendDownSms($sms_mobiles, $msg_text)) {
+                $alerted = true;
+            }
+        }
+        if ($down_count < $down_required_count) {
+            $results[$idx]['status'] = 'slow';
+            $results[$idx]['reason'] = 'Verifying down (' . $down_count . '/' . $down_required_count . '): ' . $r['reason'];
+        }
+        $sms_state[$srv_key] = array(
+            'status' => 'down',
+            'down_since' => $down_since,
+            'down_count' => $down_count,
+            'alerted' => $alerted,
+            'is_db' => $is_db_down,
+            'last_check_ts' => $now_ts,
+            'last_result' => $results[$idx]
+        );
+    } else {
+        $up_sent = true;
+        if ($prev_st === 'down' && $alerted) {
+            $srv_label = (strtolower($r['name']) === 'serp') ? '' : (' ' . $r['name']);
+            $prefix = $prev_is_db ? 'SERP SERVER DATABASE UP' : 'SERP SERVER UP';
+            $msg_text = $prefix . $srv_label . ' working at ' . $checked_at;
+            $up_sent = sendDownSms($sms_mobiles, $msg_text);
+        }
+        if ($up_sent) {
+            $sms_state[$srv_key] = array(
+                'status' => $r['status'],
+                'down_since' => 0,
+                'down_count' => 0,
+                'alerted' => false,
+                'is_db' => false,
+                'last_check_ts' => $now_ts,
+                'last_result' => $results[$idx]
+            );
+        } else {
+            $sms_state[$srv_key]['last_check_ts'] = $now_ts;
+            $sms_state[$srv_key]['last_result'] = $results[$idx];
+        }
+    }
+    $results[$idx]['just_checked'] = true;
+}
+function safeJsonEncode($data, $flags = 0) {
+    $useFlags = $flags;
+    if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
+        $useFlags |= JSON_INVALID_UTF8_SUBSTITUTE;
+    }
+    $json = json_encode($data, $useFlags);
+    if ($json === false) {
+        array_walk_recursive($data, function (&$val) {
+            if (is_string($val)) {
+                $val = @mb_convert_encoding($val, 'UTF-8', 'UTF-8');
+            }
+        });
+        $json = json_encode($data, $flags);
+    }
+    return $json !== false ? $json : '{}';
+}
+
+file_put_contents($sms_state_file, safeJsonEncode($sms_state, JSON_PRETTY_PRINT));
+if ($lock_fp) {
+    @flock($lock_fp, LOCK_UN);
+    @fclose($lock_fp);
+}
+
+echo safeJsonEncode(array(
+    'checked_at' => $checked_at,
+    'skipped_servers' => false,
+    'worker_running' => isWorkerRunning(),
+    'sms_ip' => $sms_ip,
+    'my_network' => array(
+        'status' => $net_status,
+        'ms' => $net_ms,
+        'message' => $net_msg
+    ),
+    'results' => $results
+));
