@@ -586,6 +586,17 @@ foreach ($results as $idx => $r) {
     if (!$due_flags[$idx]) {
         continue;
     }
+    if ($test_down && $idx === 0) {
+        $td_cnt = (isset($sms_state['__test_down']['count']) ? (int)$sms_state['__test_down']['count'] : 0) + 1;
+        $sms_state['__test_down'] = array('count' => $td_cnt, 'ts' => $now_ts);
+        if ($td_cnt < $down_required_count) {
+            $results[$idx]['status'] = 'slow';
+            $results[$idx]['reason'] = 'Verifying down (' . $td_cnt . '/' . $down_required_count . '): ' . $r['reason'];
+        }
+        $results[$idx]['last_checked'] = $checked_at;
+        $results[$idx]['just_checked'] = true;
+        continue;
+    }
     $srv_key = $r['name'];
     $prev = isset($sms_state[$srv_key]) ? $sms_state[$srv_key] : array();
     if (!is_array($prev)) {
@@ -676,6 +687,10 @@ function safeJsonEncode($data, $flags = 0) {
         $json = json_encode($data, $flags);
     }
     return $json !== false ? $json : '{}';
+}
+
+if (!$test_down && !isset($_GET['from_worker'])) {
+    unset($sms_state['__test_down']);
 }
 
 file_put_contents($sms_state_file, safeJsonEncode($sms_state, JSON_PRETTY_PRINT));
