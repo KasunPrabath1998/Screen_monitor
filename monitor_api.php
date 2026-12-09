@@ -10,6 +10,7 @@ date_default_timezone_set('Asia/Colombo');
 $servers_file = __DIR__ . '/servers.json';
 $sms_state_file = __DIR__ . '/sms_state.json';
 $sms_numbers_file = __DIR__ . '/sms_numbers.json';
+$security_code_hash = '$2y$10$zlvv3cCWOLptX3A6hwUEieA6jxMUwpQzJIRc.PId2CRx2NlAVQFju';
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'check';
 $sms_ip = 'supervision.lk';
@@ -22,6 +23,14 @@ function loadServers($file) {
     }
     $data = json_decode(file_get_contents($file), true);
     return is_array($data) ? $data : array();
+}
+
+function verifySecurityCode($hash, $given) {
+    $code = (string)$given;
+    if ($hash === '' || $code === '') {
+        return false;
+    }
+    return password_verify($code, $hash);
 }
 
 function loadSmsNumbers($file, $fallbackList) {
@@ -112,6 +121,19 @@ if ($action === 'check_env') {
     exit;
 }
 
+if ($action === 'verify_security_code') {
+    $raw = file_get_contents('php://input');
+    $input = json_decode($raw, true);
+    $code = is_array($input) && isset($input['code']) ? (string)$input['code'] : '';
+    if (!verifySecurityCode($security_code_hash, $code)) {
+        http_response_code(403);
+        echo json_encode(array('ok' => false, 'message' => 'Security code invalid, ask from developer'));
+        exit;
+    }
+    echo json_encode(array('ok' => true));
+    exit;
+}
+
 if ($action === 'get_servers') {
     echo json_encode(array('servers' => loadServers($servers_file)));
     exit;
@@ -125,7 +147,12 @@ if ($action === 'get_sms_numbers') {
 if ($action === 'save_sms_numbers') {
     $raw = file_get_contents('php://input');
     $input = json_decode($raw, true);
-    if (!is_array($input) || !isset($input['numbers']) || !is_array($input['numbers'])) {
+    if (!is_array($input) || !verifySecurityCode($security_code_hash, isset($input['security_code']) ? $input['security_code'] : '')) {
+        http_response_code(403);
+        echo json_encode(array('ok' => false, 'message' => 'Security code invalid, ask from developer'));
+        exit;
+    }
+    if (!isset($input['numbers']) || !is_array($input['numbers'])) {
         http_response_code(400);
         echo json_encode(array('ok' => false, 'message' => 'Invalid number list'));
         exit;
@@ -152,7 +179,12 @@ if ($action === 'save_sms_numbers') {
 if ($action === 'save_servers') {
     $raw = file_get_contents('php://input');
     $input = json_decode($raw, true);
-    if (!is_array($input) || !isset($input['servers']) || !is_array($input['servers'])) {
+    if (!is_array($input) || !verifySecurityCode($security_code_hash, isset($input['security_code']) ? $input['security_code'] : '')) {
+        http_response_code(403);
+        echo json_encode(array('ok' => false, 'message' => 'Security code invalid, ask from developer'));
+        exit;
+    }
+    if (!isset($input['servers']) || !is_array($input['servers'])) {
         http_response_code(400);
         echo json_encode(array('ok' => false, 'message' => 'Invalid server list'));
         exit;

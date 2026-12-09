@@ -333,6 +333,59 @@ date_default_timezone_set('Asia/Colombo');
         60% { color: #ef4444; text-shadow: 0 0 6px #ef4444; transform: scale(1.1); }
         100% { color: #475569; text-shadow: none; transform: scale(1); }
     }
+    body.tv-fullscreen {
+        padding: 10px 14px;
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+    body.tv-fullscreen .topbar,
+    body.tv-fullscreen .summary-grid,
+    body.tv-fullscreen .log-panel {
+        display: none !important;
+    }
+    body.tv-fullscreen .net-bar {
+        flex-shrink: 0;
+        margin-bottom: 10px;
+        padding: 8px 14px;
+    }
+    body.tv-fullscreen .server-grid {
+        flex: 1;
+        min-height: 0;
+        margin-bottom: 0;
+        gap: 10px;
+        align-content: stretch;
+    }
+    body.tv-fullscreen .srv-card {
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 0;
+    }
+    body.tv-fullscreen .srv-url { margin-bottom: 4px; }
+    body.tv-fullscreen .gauge-wrap { margin: 2px 0; }
+    body.tv-fullscreen .spark-wrap { height: 34px; padding: 4px; margin-bottom: 4px; }
+    .tv-exit-btn {
+        display: none;
+        position: fixed;
+        top: 8px;
+        right: 10px;
+        z-index: 9999;
+        background: rgba(15, 23, 42, 0.82);
+        border: 1px solid #475569;
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 12px;
+        align-items: center;
+        gap: 6px;
+        opacity: 0.35;
+        transition: opacity 0.2s, border-color 0.2s;
+    }
+    .tv-exit-btn:hover { opacity: 1; border-color: #38bdf8; }
+    body.tv-fullscreen .tv-exit-btn { display: inline-flex; }
 </style>
 </head>
 <body>
@@ -341,17 +394,26 @@ date_default_timezone_set('Asia/Colombo');
     <div class="title-area">
         <h1><span class="live-dot" id="liveDot"></span> SERP Real-Time Server Monitor</h1>
         <div class="sub-info">
-            Last Check: <strong id="lastCheck">-</strong> | Next in: <strong id="countdown">-</strong>s | 24/7 Worker: <strong id="workerStatus">-</strong>
+            Last Check: <strong id="lastCheck">-</strong> | Next in: <strong id="countdown">-</strong>s | 24/7 Worker: <strong id="workerStatus">-</strong> | TV Awake: <strong id="tvAwakeStatus" style="color:#facc15;">Starting...</strong>
         </div>
     </div>
     <div class="controls">
         <button id="soundBtn" class="active-sound" onclick="toggleSound()">Sound: ON</button>
-        <button id="testDownBtn" onclick="toggleTestDown()">Test Down</button>
-        <button onclick="openSmsModal()">SMS Numbers</button>
-        <button onclick="openModal()">Manage Servers</button>
+        <button id="testDownBtn" onclick="requireSecurityCode('Test Down', toggleTestDown)">Test Down</button>
+        <button onclick="requireSecurityCode('SMS Numbers', openSmsModal)">SMS Numbers</button>
+        <button onclick="requireSecurityCode('Manage Servers', openModal)">Manage Servers</button>
         <button class="primary" id="checkBtn" onclick="runCheck(true)">Check Now</button>
+        <button id="tvFullscreenBtn" onclick="toggleTvFullscreen()" title="TV Fullscreen Mode" style="display:inline-flex;align-items:center;gap:6px;">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            Full
+        </button>
     </div>
 </div>
+
+<button class="tv-exit-btn" id="tvExitBtn" onclick="toggleTvFullscreen()" title="Exit Fullscreen (ESC)">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+    Exit
+</button>
 
 <div class="summary-grid">
     <div class="sum-card"><div class="sum-label">Total Servers</div><div class="sum-val c-blue" id="sumTotal">0</div></div>
@@ -415,6 +477,24 @@ date_default_timezone_set('Asia/Colombo');
                 <button onclick="closeSmsModal()">Cancel</button>
                 <button class="primary" onclick="saveSmsNumbers()">Save Numbers</button>
             </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="securityModal" onclick="if(event.target===this) closeSecurityModal()">
+    <div class="modal-box" style="max-width:380px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3>Security Code Required</h3>
+            <button onclick="closeSecurityModal()">X</button>
+        </div>
+        <div id="secModalSub" style="font-size:12px;color:#94a3b8;margin-top:6px;">Enter security code to continue</div>
+        <div style="margin:14px 0;">
+            <input type="password" id="secCodeInput" autocomplete="off" placeholder="Enter security code" style="width:100%;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:9px 12px;font-size:15px;letter-spacing:3px;" onkeydown="if(event.key==='Enter') submitSecurityCode()">
+            <div id="secCodeErr" style="color:#f87171;font-size:12px;margin-top:6px;min-height:16px;"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeSecurityModal()">Cancel</button>
+            <button class="primary" id="secUnlockBtn" onclick="submitSecurityCode()">Unlock</button>
         </div>
     </div>
 </div>
@@ -779,6 +859,7 @@ function renderResults(data) {
     }
 
     document.getElementById('serverGrid').innerHTML = html;
+    fitTvGrid();
     document.getElementById('sumTotal').textContent = list.length;
     document.getElementById('sumOnline').textContent = cOnline;
     document.getElementById('sumSlow').textContent = cSlow;
@@ -919,7 +1000,7 @@ function saveServers() {
     fetch('monitor_api.php?action=save_servers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ servers: payload })
+        body: JSON.stringify({ servers: payload, security_code: lastVerifiedCode })
     })
     .then(function(r) { return r.json(); })
     .then(function(res) {
@@ -976,7 +1057,7 @@ function saveSmsNumbers() {
     fetch('monitor_api.php?action=save_sms_numbers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ numbers: payload })
+        body: JSON.stringify({ numbers: payload, security_code: lastVerifiedCode })
     })
     .then(function(r) { return r.json(); })
     .then(function(res) {
@@ -985,6 +1066,225 @@ function saveSmsNumbers() {
         }
     });
 }
+
+var pendingSecCallback = null;
+var lastVerifiedCode = '';
+
+function requireSecurityCode(actionLabel, callback) {
+    if (lastVerifiedCode !== '') {
+        if (typeof callback === 'function') callback();
+        return;
+    }
+    pendingSecCallback = callback;
+    document.getElementById('secModalSub').textContent = 'Enter security code to access ' + actionLabel;
+    document.getElementById('secCodeErr').textContent = '';
+    var inp = document.getElementById('secCodeInput');
+    inp.value = '';
+    document.getElementById('securityModal').style.display = 'flex';
+    setTimeout(function() { inp.focus(); }, 50);
+}
+
+function closeSecurityModal() {
+    document.getElementById('securityModal').style.display = 'none';
+    document.getElementById('secCodeInput').value = '';
+    document.getElementById('secCodeErr').textContent = '';
+    pendingSecCallback = null;
+}
+
+function submitSecurityCode() {
+    var code = document.getElementById('secCodeInput').value;
+    if (!code) {
+        document.getElementById('secCodeErr').textContent = 'Please enter the security code.';
+        return;
+    }
+    var btn = document.getElementById('secUnlockBtn');
+    btn.disabled = true;
+    btn.textContent = 'Checking...';
+    fetch('monitor_api.php?action=verify_security_code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+        btn.disabled = false;
+        btn.textContent = 'Unlock';
+        if (res && res.ok) {
+            lastVerifiedCode = code;
+            var cb = pendingSecCallback;
+            closeSecurityModal();
+            if (typeof cb === 'function') cb();
+        } else {
+            document.getElementById('secCodeErr').textContent = (res && res.message) ? res.message : 'Security code invalid, ask from developer';
+            document.getElementById('secCodeInput').select();
+        }
+    })
+    .catch(function() {
+        btn.disabled = false;
+        btn.textContent = 'Unlock';
+        document.getElementById('secCodeErr').textContent = 'Verification failed.';
+    });
+}
+
+(function initTvKeepAwake() {
+    var wakeLockObj = null;
+    var wakeVideo = null;
+    var wakeStarted = false;
+
+    function setAwakeLabel(text, color) {
+        var el = document.getElementById('tvAwakeStatus');
+        if (el) {
+            el.textContent = text;
+            el.style.color = color;
+        }
+    }
+
+    function requestScreenWakeLock() {
+        try {
+            if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+                navigator.wakeLock.request('screen').then(function(lock) {
+                    wakeLockObj = lock;
+                    lock.addEventListener('release', function() { wakeLockObj = null; });
+                }).catch(function() {});
+            }
+        } catch (e) {}
+    }
+
+    function startHiddenVideo() {
+        try {
+            if (!wakeVideo) {
+                var canvas = document.createElement('canvas');
+                canvas.width = 2;
+                canvas.height = 2;
+                var ctx = canvas.getContext('2d');
+                var flip = false;
+                setInterval(function() {
+                    if (!ctx) return;
+                    flip = !flip;
+                    ctx.fillStyle = flip ? '#0f172a' : '#10182b';
+                    ctx.fillRect(0, 0, 2, 2);
+                }, 1000);
+
+                wakeVideo = document.createElement('video');
+                wakeVideo.muted = true;
+                wakeVideo.loop = true;
+                wakeVideo.autoplay = true;
+                wakeVideo.playsInline = true;
+                wakeVideo.setAttribute('playsinline', '');
+                wakeVideo.setAttribute('muted', '');
+                wakeVideo.style.cssText = 'position:fixed;bottom:0;right:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
+                if (typeof canvas.captureStream === 'function') {
+                    wakeVideo.srcObject = canvas.captureStream(1);
+                }
+                document.body.appendChild(wakeVideo);
+            }
+            var p = wakeVideo.play();
+            if (p && typeof p.then === 'function') {
+                p.then(function() {
+                    wakeStarted = true;
+                    setAwakeLabel('ON (Video)', '#4ade80');
+                }).catch(function() {
+                    setAwakeLabel('Press OK / Click', '#facc15');
+                });
+            } else {
+                wakeStarted = true;
+                setAwakeLabel('ON (Video)', '#4ade80');
+            }
+        } catch (e) {
+            setAwakeLabel('WakeLock Only', '#94a3b8');
+        }
+    }
+
+    function activateAll() {
+        requestScreenWakeLock();
+        if (!wakeStarted) {
+            startHiddenVideo();
+        }
+    }
+
+    activateAll();
+    document.addEventListener('click', activateAll);
+    document.addEventListener('keydown', activateAll);
+    document.addEventListener('touchstart', activateAll);
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') {
+            requestScreenWakeLock();
+            if (wakeVideo && wakeVideo.paused) {
+                startHiddenVideo();
+            }
+        }
+    });
+})();
+
+function fitTvGrid() {
+    var grid = document.getElementById('serverGrid');
+    if (!grid) return;
+    if (!document.body.classList.contains('tv-fullscreen')) {
+        grid.style.gridTemplateColumns = '';
+        grid.style.gridTemplateRows = '';
+        grid.style.zoom = '';
+        return;
+    }
+    var cards = grid.querySelectorAll('.srv-card');
+    var n = cards.length;
+    if (n === 0) return;
+
+    grid.style.zoom = '';
+    var netBar = document.getElementById('netBar');
+    var netH = netBar ? (netBar.offsetHeight + 10) : 48;
+    var availW = Math.max(320, window.innerWidth - 28);
+    var availH = Math.max(240, window.innerHeight - netH - 20);
+
+    var bestCols = 1;
+    var bestScale = 0;
+    var cardMinW = 290;
+    var cardMinH = 385;
+
+    for (var c = 1; c <= n; c++) {
+        var r = Math.ceil(n / c);
+        var cellW = (availW - (c - 1) * 10) / c;
+        var cellH = (availH - (r - 1) * 10) / r;
+        var sc = Math.min(cellW / cardMinW, cellH / cardMinH);
+        if (sc > bestScale) {
+            bestScale = sc;
+            bestCols = c;
+        }
+    }
+
+    var rows = Math.ceil(n / bestCols);
+    var z = Math.min(1, Math.max(0.45, bestScale));
+    grid.style.zoom = z < 0.99 ? z.toFixed(3) : '';
+    grid.style.gridTemplateColumns = 'repeat(' + bestCols + ', minmax(0, 1fr))';
+    grid.style.gridTemplateRows = 'repeat(' + rows + ', minmax(0, 1fr))';
+}
+
+function toggleTvFullscreen() {
+    var isFs = document.body.classList.toggle('tv-fullscreen');
+    if (isFs) {
+        try {
+            var el = document.documentElement;
+            if (el.requestFullscreen) el.requestFullscreen().catch(function(){});
+            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+            else if (el.msRequestFullscreen) el.msRequestFullscreen();
+        } catch (e) {}
+    } else {
+        try {
+            if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function(){});
+            else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch (e) {}
+    }
+    setTimeout(fitTvGrid, 60);
+}
+
+document.addEventListener('fullscreenchange', function() {
+    if (!document.fullscreenElement && document.body.classList.contains('tv-fullscreen')) {
+        document.body.classList.remove('tv-fullscreen');
+        fitTvGrid();
+    } else {
+        setTimeout(fitTvGrid, 60);
+    }
+});
+window.addEventListener('resize', fitTvGrid);
 
 resetTimer();
 runCheck();
