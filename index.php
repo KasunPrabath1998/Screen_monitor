@@ -895,12 +895,30 @@ function runCheck(isForce) {
     if (testDownMode) apiUrl += '&test_down=1';
 
     fetch(apiUrl)
-        .then(function(r) { return r.json(); })
+        .then(function(r) {
+            return r.text().then(function(txt) {
+                if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                try {
+                    return JSON.parse(txt);
+                } catch (e) {
+                    throw new Error('Invalid API response');
+                }
+            });
+        })
         .then(function(data) {
             renderResults(data);
         })
         .catch(function(err) {
-            addLog('Monitor API error: ' + err, 'down');
+            hasDownServer = false;
+            stopDownAlarm();
+            var reason = (err && err.message) ? err.message : 'Connection failed';
+            addLog('Monitor deploy server not working (' + reason + ')', 'down');
+            var grid = document.getElementById('serverGrid');
+            if (grid && grid.innerHTML.trim() === '') {
+                grid.innerHTML = '<div class="sum-card" style="grid-column:1/-1;text-align:center;color:#fca5a5;padding:24px;font-size:15px;">Monitor deploy server not working (' + escapeHtml(reason) + ')</div>';
+            }
         })
         .finally(function() {
             checking = false;
