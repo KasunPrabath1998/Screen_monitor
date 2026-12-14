@@ -108,5 +108,27 @@
         "db_name": "",
         "db_user": "",
         "db_pass": ""
+    },
+    {
+        "name": "local serp",
+        "url": "http://athukoralagroup.serp.lk/serp/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "123.231.16.195",
+        "db_name": "master",
+        "db_user": "sa",
+        "db_pass": "Stjns0hmC3yw2Y0"
+    },
+    {
+        "name": "dd",
+        "url": "https://www.facebook.com/",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "",
+        "db_name": "",
+        "db_user": "",
+        "db_pass": ""
     }
 ]

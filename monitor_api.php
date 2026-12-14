@@ -635,7 +635,7 @@ foreach ($servers as $idx => $srv) {
 curl_multi_close($mh);
 
 $down_required_count = 6;
-$query_required_count = 3;
+$query_required_count = 6;
 $checked_at = date('Y-m-d H:i:s', $now_ts);
 $sms_mobiles = loadSmsNumbers($sms_numbers_file, $sms_mobiles);
 $down_sms_targets = filterSmsNumbers($sms_mobiles, 'down');
@@ -675,6 +675,7 @@ foreach ($results as $idx => $r) {
     $query_count = isset($prev['query_count']) ? (int)$prev['query_count'] : 0;
     $query_alerted = !empty($prev['query_alerted']);
     $query_type = isset($prev['query_type']) ? (string)$prev['query_type'] : '';
+    $query_since = isset($prev['query_since']) ? (int)$prev['query_since'] : 0;
     $results[$idx]['last_checked'] = $checked_at;
     $results[$idx]['just_checked'] = false;
 
@@ -683,9 +684,12 @@ foreach ($results as $idx => $r) {
     $has_query_issue = (!empty($r['db_info']['db_ok']) && ($db_blocked > 0 || $db_long > 0));
     $srv_name_q = strtoupper(trim($r['name']));
     $db_ip_q = !empty($r['db_info']['db_name']) ? trim($r['db_info']['db_name']) : (string)parse_url($r['url'], PHP_URL_HOST);
-    $db_tag_q = ($db_ip_q !== '') ? (' (DB: ' . $db_ip_q . ')') : '';
+    $db_tag_q = ($db_ip_q !== '') ? (' (' . $db_ip_q . ')') : '';
     if ($has_query_issue) {
         $query_count++;
+        if ($query_since === 0) {
+            $query_since = $now_ts;
+        }
         $cur_q_type = ($db_blocked > 0 && $db_long > 0) ? 'both' : ($db_blocked > 0 ? 'blocked' : 'long');
         if ($query_type === '') {
             $query_type = $cur_q_type;
@@ -693,25 +697,45 @@ foreach ($results as $idx => $r) {
             $query_type = 'both';
         }
         if (!$query_alerted && $query_count >= $query_required_count && !empty($query_sms_targets)) {
-            $q_parts = array();
-            if ($db_blocked > 0) $q_parts[] = $db_blocked . ' Blocked ' . ($db_blocked === 1 ? 'query' : 'queries');
-            if ($db_long > 0) $q_parts[] = $db_long . ' Long (>10s) ' . ($db_long === 1 ? 'query' : 'queries');
-            $q_msg = 'DB Alert: ' . $srv_name_q . $db_tag_q . ' has ' . implode(' & ', $q_parts) . ' at ' . $checked_at;
+            $since_hm = date('H:i', $query_since);
+            if ($db_blocked > 0 && $db_long > 0) {
+                $q_msg = $srv_name_q . ' DB Issue' . $db_tag_q . ' - '
+                    . $db_blocked . ' blocked & '
+                    . $db_long . ' long ' . ($db_long === 1 ? 'query' : 'queries')
+                    . ' running since ' . $since_hm;
+            } else if ($db_blocked > 0) {
+                $q_msg = $srv_name_q . ' DB Blocked' . $db_tag_q . ' - '
+                    . $db_blocked . ' blocked ' . ($db_blocked === 1 ? 'query' : 'queries')
+                    . ' running since ' . $since_hm;
+            } else {
+                $q_msg = $srv_name_q . ' DB Slow' . $db_tag_q . ' - '
+                    . $db_long . ' long ' . ($db_long === 1 ? 'query' : 'queries')
+                    . ' running since ' . $since_hm;
+            }
             if (sendDownSms($query_sms_targets, $q_msg)) {
                 $query_alerted = true;
             }
         }
+        if ($r['status'] !== 'down') {
+            if ($query_count < $query_required_count) {
+                $results[$idx]['reason'] = $r['reason'] . ' (' . $query_count . '/' . $query_required_count . ')';
+            } else {
+                $results[$idx]['reason'] = $r['reason'] . ' (' . $query_required_count . '/' . $query_required_count . ($query_alerted ? ' - SMS Sent' : '') . ')';
+            }
+        }
     } else {
         if ($query_alerted && !empty($query_sms_targets)) {
+            $now_hm = date('H:i', $now_ts);
             $recovered_desc = ($query_type === 'blocked')
-                ? 'no blocked queries'
-                : (($query_type === 'long') ? 'no long (>10s) queries' : 'no blocked or long queries');
-            $q_ok_msg = 'DB Normal: ' . $srv_name_q . $db_tag_q . ' now has ' . $recovered_desc . ' at ' . $checked_at;
+                ? 'No blocked queries now'
+                : (($query_type === 'long') ? 'No long queries now' : 'No blocked/long queries now');
+            $q_ok_msg = $srv_name_q . ' DB OK' . $db_tag_q . ' - ' . $recovered_desc . ' (' . $now_hm . ')';
             sendDownSms($query_sms_targets, $q_ok_msg);
         }
         $query_count = 0;
         $query_alerted = false;
         $query_type = '';
+        $query_since = 0;
     }
 
     if ($r['status'] === 'down' && strpos($r['reason'], 'DB Check Error:') !== 0) {
@@ -745,6 +769,7 @@ foreach ($results as $idx => $r) {
             'query_count' => $query_count,
             'query_alerted' => $query_alerted,
             'query_type' => $query_type,
+            'query_since' => $query_since,
             'last_check_ts' => $now_ts,
             'last_result' => $results[$idx]
         );
@@ -766,6 +791,7 @@ foreach ($results as $idx => $r) {
                 'query_count' => $query_count,
                 'query_alerted' => $query_alerted,
                 'query_type' => $query_type,
+                'query_since' => $query_since,
                 'last_check_ts' => $now_ts,
                 'last_result' => $results[$idx]
             );
@@ -773,6 +799,7 @@ foreach ($results as $idx => $r) {
             $sms_state[$srv_key]['query_count'] = $query_count;
             $sms_state[$srv_key]['query_alerted'] = $query_alerted;
             $sms_state[$srv_key]['query_type'] = $query_type;
+            $sms_state[$srv_key]['query_since'] = $query_since;
             $sms_state[$srv_key]['last_check_ts'] = $now_ts;
             $sms_state[$srv_key]['last_result'] = $results[$idx];
         }
