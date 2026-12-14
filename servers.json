@@ -1,6 +1,6 @@
 [
     {
-        "name": "serp",
+        "name": "serp server",
         "url": "https://threeq.onlineserp.com/serp/",
         "slow_ms": 2000,
         "hung_ms": 5000,
@@ -11,7 +11,7 @@
         "db_pass": ".o0O(o,=sKQI~f5"
     },
     {
-        "name": "svr2",
+        "name": "server 2",
         "url": "https://anandasuper.onlineserp.com/svr2/",
         "slow_ms": 2000,
         "hung_ms": 5000,
@@ -22,7 +22,7 @@
         "db_pass": ".o0O(o,=sKQI~f5"
     },
     {
-        "name": "svr3",
+        "name": "server 3",
         "url": "https://wickramanew.onlineserp.com/svr3/",
         "slow_ms": 2000,
         "hung_ms": 5000,
@@ -33,7 +33,7 @@
         "db_pass": ".o0O(o,=sKQI~f5"
     },
     {
-        "name": "svr4",
+        "name": "server 4",
         "url": "https://acpl.onlineserp.com/svr4/",
         "slow_ms": 2000,
         "hung_ms": 5000,
@@ -44,7 +44,7 @@
         "db_pass": ".o0O(o,=sKQI~f5"
     },
     {
-        "name": "svr5",
+        "name": "server 5",
         "url": "https://delmo.onlineserp.com/svr5_dev/",
         "slow_ms": 2000,
         "hung_ms": 5000,
@@ -55,7 +55,7 @@
         "db_pass": ".o0O(o,=sKQI~f5"
     },
     {
-        "name": "svr7",
+        "name": "server 7",
         "url": "https://araliyacity.onlineserp.com/svr7/",
         "slow_ms": 2000,
         "hung_ms": 5000,
@@ -103,7 +103,7 @@
         "url": "http://192.168.0.244/RKR/#/login",
         "slow_ms": 2000,
         "hung_ms": 5000,
-        "check_interval": 5,
+        "check_interval": 0,
         "db_host": "",
         "db_name": "",
         "db_user": "",

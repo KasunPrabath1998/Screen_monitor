@@ -35,7 +35,7 @@ function loadMonitorSettings($file) {
     if (!is_array($data)) {
         return $defaults;
     }
-    $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer');
+    $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer', 'voice_female', 'voice_uk_girl', 'voice_soft_slow');
     $tone = isset($data['alarm_tone']) && in_array($data['alarm_tone'], $allowed, true) ? $data['alarm_tone'] : 'keek';
     return array('alarm_tone' => $tone);
 }
@@ -161,7 +161,7 @@ if ($action === 'get_settings') {
 if ($action === 'save_settings') {
     $raw = file_get_contents('php://input');
     $input = json_decode($raw, true);
-    $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer');
+    $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer', 'voice_female', 'voice_uk_girl', 'voice_soft_slow');
     $tone = is_array($input) && isset($input['alarm_tone']) && in_array($input['alarm_tone'], $allowed, true)
         ? $input['alarm_tone']
         : 'keek';

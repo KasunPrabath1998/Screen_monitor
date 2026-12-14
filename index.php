@@ -407,6 +407,9 @@ date_default_timezone_set('Asia/Colombo');
             <option value="rapid">Tone: Keeek Rapid (2400 Hz)</option>
             <option value="double_sharp">Tone: Keeek Double (2200 Hz)</option>
             <option value="red_buzzer">Tone: Red Light Buzzer (680 Hz)</option>
+            <option value="voice_female">Voice: US Girl (Sweet &amp; Clear)</option>
+            <option value="voice_uk_girl">Voice: UK Girl (British Soft)</option>
+            <option value="voice_soft_slow">Voice: Soft Girl (Gentle &amp; Calm)</option>
         </select>
         <button id="testDownBtn" onclick="requireSecurityCode('Test Down', toggleTestDown)">Test Down</button>
         <button onclick="requireSecurityCode('SMS Numbers', openSmsModal)">SMS Numbers</button>
@@ -515,7 +518,13 @@ var logs = [];
 var soundEnabled = true;
 var audioCtx = null;
 var alarmLoopId = null;
+var alarmTimeoutId = null;
+var alarmActive = false;
 var hasDownServer = false;
+var downServerNames = [];
+if (window.speechSynthesis && window.speechSynthesis.getVoices) {
+    try { window.speechSynthesis.getVoices(); } catch (e) {}
+}
 var testDownMode = false;
 var countdownVal = 5;
 var timerId = null;
@@ -558,8 +567,30 @@ function toggleTestDown() {
     runCheck();
 }
 
+function isVoiceTone(t) {
+    return t === 'voice_female' || t === 'voice_uk_girl' || t === 'voice_soft_slow';
+}
+
 function startDownAlarm() {
-    if (!soundEnabled || alarmLoopId) return;
+    if (!soundEnabled || alarmActive) return;
+    alarmActive = true;
+    if (isVoiceTone(selectedTone) && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+        var runVoiceCycle = function() {
+            if (!alarmActive || !soundEnabled || !hasDownServer || !isVoiceTone(selectedTone)) {
+                stopDownAlarm();
+                return;
+            }
+            playFemaleVoiceAlert(function() {
+                if (!alarmActive || !soundEnabled || !hasDownServer || !isVoiceTone(selectedTone)) {
+                    stopDownAlarm();
+                    return;
+                }
+                alarmTimeoutId = setTimeout(runVoiceCycle, 3500);
+            });
+        };
+        runVoiceCycle();
+        return;
+    }
     playDownAlarm();
     var gap = (selectedTone === 'ultra_slow') ? 2200 : 1850;
     alarmLoopId = setInterval(function() {
@@ -572,9 +603,17 @@ function startDownAlarm() {
 }
 
 function stopDownAlarm() {
+    alarmActive = false;
     if (alarmLoopId) {
         clearInterval(alarmLoopId);
         alarmLoopId = null;
+    }
+    if (alarmTimeoutId) {
+        clearTimeout(alarmTimeoutId);
+        alarmTimeoutId = null;
+    }
+    if (window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
     }
 }
 
@@ -597,7 +636,14 @@ function changeTone() {
         body: JSON.stringify({ alarm_tone: selectedTone })
     }).catch(function() {});
     getAudioCtx();
-    if (soundEnabled) playDownAlarm();
+    stopDownAlarm();
+    if (soundEnabled) {
+        if (hasDownServer) {
+            startDownAlarm();
+        } else {
+            playDownAlarm();
+        }
+    }
 }
 
 (function loadSavedTone() {
@@ -614,8 +660,136 @@ function changeTone() {
         .catch(function() {});
 })();
 
+function playSoftPaChime() {
+    try {
+        var ctx = getAudioCtx();
+        if (!ctx) return;
+        var now = ctx.currentTime;
+        var notes = [659.25, 880.0]; // Soft E5 -> A5 chime
+        for (var i = 0; i < notes.length; i++) {
+            var t0 = now + i * 0.22;
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(notes[i], t0);
+            gain.gain.setValueAtTime(0.001, t0);
+            gain.gain.linearRampToValueAtTime(0.14, t0 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + 0.46);
+        }
+    } catch (e) {}
+}
+
+function playFemaleVoiceAlert(onDone) {
+    if (!soundEnabled) {
+        if (onDone) onDone();
+        return;
+    }
+    var names = (typeof downServerNames !== 'undefined' && downServerNames.length > 0)
+        ? downServerNames.join(', ')
+        : 'SERP';
+    var verb = (typeof downServerNames !== 'undefined' && downServerNames.length > 1) ? 'servers are down.' : 'server is down.';
+    var text = 'Attention please, ' + names + ' ' + verb;
+    if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+        try {
+            window.speechSynthesis.cancel();
+            playSoftPaChime();
+            var utter = new SpeechSynthesisUtterance(text);
+            var voices = window.speechSynthesis.getVoices() || [];
+            var femaleVoice = null;
+            var preferred;
+            var targetLang = 'en-US';
+            var targetPitch = 1.05;
+            var targetRate = 0.90;
+            if (selectedTone === 'voice_uk_girl') {
+                preferred = [
+                    'google uk english female', 'sonia online', 'libby online',
+                    'sonia', 'libby', 'hazel', 'fiona', 'kate', 'serena', 'martha', 'female'
+                ];
+                targetLang = 'en-GB';
+                targetPitch = 1.04;
+                targetRate = 0.90;
+            } else if (selectedTone === 'voice_soft_slow') {
+                preferred = [
+                    'emma online', 'aria online', 'google uk english female',
+                    'samantha', 'karen', 'moira', 'google us english', 'zira', 'female'
+                ];
+                targetLang = 'en-US';
+                targetPitch = 1.12;
+                targetRate = 0.84;
+            } else {
+                preferred = [
+                    'ava online', 'jenny online', 'aria online', 'google us english',
+                    'jenny', 'aria', 'ava', 'samantha', 'victoria', 'zira', 'female'
+                ];
+                targetLang = 'en-US';
+                targetPitch = 1.05;
+                targetRate = 0.90;
+            }
+            for (var p = 0; p < preferred.length && !femaleVoice; p++) {
+                for (var v = 0; v < voices.length; v++) {
+                    if (voices[v].name && voices[v].name.toLowerCase().indexOf(preferred[p]) !== -1) {
+                        femaleVoice = voices[v];
+                        break;
+                    }
+                }
+            }
+            if (!femaleVoice && targetLang === 'en-GB') {
+                for (var g = 0; g < voices.length; g++) {
+                    if (voices[g].lang && voices[g].lang.toLowerCase() === 'en-gb') {
+                        femaleVoice = voices[g];
+                        break;
+                    }
+                }
+            }
+            if (!femaleVoice) {
+                for (var e = 0; e < voices.length; e++) {
+                    if (voices[e].lang && voices[e].lang.toLowerCase().indexOf('en') === 0) {
+                        femaleVoice = voices[e];
+                        break;
+                    }
+                }
+            }
+            if (femaleVoice) utter.voice = femaleVoice;
+            utter.lang = (femaleVoice && femaleVoice.lang) ? femaleVoice.lang : targetLang;
+            utter.pitch = targetPitch;
+            utter.rate = targetRate;
+            utter.volume = 1.0;
+            var doneCalled = false;
+            var fallbackTimer = null;
+            var finish = function() {
+                if (doneCalled) return;
+                doneCalled = true;
+                if (fallbackTimer) {
+                    clearTimeout(fallbackTimer);
+                    fallbackTimer = null;
+                }
+                if (onDone) onDone();
+            };
+            utter.onend = finish;
+            utter.onerror = finish;
+            if (onDone) {
+                fallbackTimer = setTimeout(finish, 10000);
+            }
+            setTimeout(function() {
+                if (soundEnabled) window.speechSynthesis.speak(utter);
+                else finish();
+            }, 420);
+            return;
+        } catch (err) {}
+    }
+    if (onDone) onDone();
+}
+
 function playDownAlarm() {
     if (!soundEnabled) return;
+    if (isVoiceTone(selectedTone)) {
+        playFemaleVoiceAlert();
+        if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') return;
+    }
     try {
         var ctx = getAudioCtx();
         if (!ctx) return;
@@ -931,6 +1105,7 @@ function renderResults(data) {
     var list = data.results || [];
 
     var cOnline = 0, cSlow = 0, cHung = 0, cDown = 0, cActiveDown = 0;
+    downServerNames = [];
     var speedSum = 0, speedCnt = 0;
     var needBeep = false;
     var html = '';
@@ -942,7 +1117,10 @@ function renderResults(data) {
         else if (s.status === 'hung') cHung++;
         else {
             cDown++;
-            if (s.check_interval !== 0) cActiveDown++;
+            if (s.check_interval !== 0) {
+                cActiveDown++;
+                downServerNames.push(s.name || 'SERP');
+            }
         }
 
         if (s.status !== 'down') {
