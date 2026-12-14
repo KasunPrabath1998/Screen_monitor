@@ -4,7 +4,7 @@
         "url": "https://threeq.onlineserp.com/serp/",
         "slow_ms": 2000,
         "hung_ms": 5000,
-        "check_interval": 10,
+        "check_interval": 5,
         "db_host": "124.43.6.85,1453",
         "db_name": "master",
         "db_user": "dev1",
@@ -97,5 +97,16 @@
         "db_name": "master",
         "db_user": "dev3",
         "db_pass": ".o0O(o,=sKQI~f5"
+    },
+    {
+        "name": "server monitor",
+        "url": "http://192.168.0.244/RKR/#/login",
+        "slow_ms": 2000,
+        "hung_ms": 5000,
+        "check_interval": 5,
+        "db_host": "",
+        "db_name": "",
+        "db_user": "",
+        "db_pass": ""
     }
 ]

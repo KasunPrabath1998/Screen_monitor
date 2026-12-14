@@ -10,6 +10,7 @@ date_default_timezone_set('Asia/Colombo');
 $servers_file = __DIR__ . '/servers.json';
 $sms_state_file = __DIR__ . '/sms_state.json';
 $sms_numbers_file = __DIR__ . '/sms_numbers.json';
+$settings_file = __DIR__ . '/settings.json';
 $security_code_hash = '$2y$10$zlvv3cCWOLptX3A6hwUEieA6jxMUwpQzJIRc.PId2CRx2NlAVQFju';
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'check';
@@ -25,6 +26,20 @@ function loadServers($file) {
     return is_array($data) ? $data : array();
 }
 
+function loadMonitorSettings($file) {
+    $defaults = array('alarm_tone' => 'keek');
+    if (!file_exists($file)) {
+        return $defaults;
+    }
+    $data = json_decode(file_get_contents($file), true);
+    if (!is_array($data)) {
+        return $defaults;
+    }
+    $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer');
+    $tone = isset($data['alarm_tone']) && in_array($data['alarm_tone'], $allowed, true) ? $data['alarm_tone'] : 'keek';
+    return array('alarm_tone' => $tone);
+}
+
 function verifySecurityCode($hash, $given) {
     $code = (string)$given;
     if ($hash === '' || $code === '') {
@@ -34,9 +49,15 @@ function verifySecurityCode($hash, $given) {
 }
 
 function loadSmsNumbers($file, $fallbackList) {
+    $allowedRoles = array('network', 'developer', 'all');
     if (file_exists($file)) {
         $data = json_decode(file_get_contents($file), true);
         if (is_array($data)) {
+            foreach ($data as &$row) {
+                $r = isset($row['role']) ? strtolower(trim((string)$row['role'])) : 'all';
+                $row['role'] = in_array($r, $allowedRoles, true) ? $r : 'all';
+            }
+            unset($row);
             return $data;
         }
     }
@@ -44,10 +65,21 @@ function loadSmsNumbers($file, $fallbackList) {
     foreach ($fallbackList as $n) {
         $num = trim((string)$n);
         if ($num !== '') {
-            $list[] = array('name' => '', 'number' => $num);
+            $list[] = array('name' => '', 'number' => $num, 'role' => 'all');
         }
     }
     return $list;
+}
+
+function filterSmsNumbers($list, $alertType) {
+    $out = array();
+    foreach ($list as $row) {
+        $role = isset($row['role']) ? strtolower(trim((string)$row['role'])) : 'all';
+        if ($role === 'all' || ($alertType === 'down' && $role === 'network') || ($alertType === 'query' && $role === 'developer')) {
+            $out[] = $row;
+        }
+    }
+    return $out;
 }
 
 function sendDownSms($mobileNumbers, $msgText) {
@@ -121,6 +153,24 @@ if ($action === 'check_env') {
     exit;
 }
 
+if ($action === 'get_settings') {
+    echo json_encode(array_merge(array('ok' => true), loadMonitorSettings($settings_file)));
+    exit;
+}
+
+if ($action === 'save_settings') {
+    $raw = file_get_contents('php://input');
+    $input = json_decode($raw, true);
+    $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer');
+    $tone = is_array($input) && isset($input['alarm_tone']) && in_array($input['alarm_tone'], $allowed, true)
+        ? $input['alarm_tone']
+        : 'keek';
+    $saved = array('alarm_tone' => $tone);
+    file_put_contents($settings_file, json_encode($saved, JSON_PRETTY_PRINT));
+    echo json_encode(array('ok' => true, 'alarm_tone' => $tone));
+    exit;
+}
+
 if ($action === 'verify_security_code') {
     $raw = file_get_contents('php://input');
     $input = json_decode($raw, true);
@@ -159,15 +209,21 @@ if ($action === 'save_sms_numbers') {
     }
 
     $clean = array();
+    $allowedRoles = array('network', 'developer', 'all');
     foreach ($input['numbers'] as $row) {
         $name = trim(isset($row['name']) ? $row['name'] : '');
         $number = trim(isset($row['number']) ? $row['number'] : '');
+        $role = isset($row['role']) ? strtolower(trim((string)$row['role'])) : 'all';
+        if (!in_array($role, $allowedRoles, true)) {
+            $role = 'all';
+        }
         if ($number === '') {
             continue;
         }
         $clean[] = array(
             'name' => $name,
-            'number' => $number
+            'number' => $number,
+            'role' => $role
         );
     }
 
@@ -579,8 +635,11 @@ foreach ($servers as $idx => $srv) {
 curl_multi_close($mh);
 
 $down_required_count = 6;
+$query_required_count = 3;
 $checked_at = date('Y-m-d H:i:s', $now_ts);
 $sms_mobiles = loadSmsNumbers($sms_numbers_file, $sms_mobiles);
+$down_sms_targets = filterSmsNumbers($sms_mobiles, 'down');
+$query_sms_targets = filterSmsNumbers($sms_mobiles, 'query');
 
 foreach ($results as $idx => $r) {
     if (!$due_flags[$idx]) {
@@ -613,8 +672,47 @@ foreach ($results as $idx => $r) {
     $down_count = isset($prev['down_count']) ? (int)$prev['down_count'] : 0;
     $alerted = !empty($prev['alerted']);
     $prev_is_db = !empty($prev['is_db']);
+    $query_count = isset($prev['query_count']) ? (int)$prev['query_count'] : 0;
+    $query_alerted = !empty($prev['query_alerted']);
+    $query_type = isset($prev['query_type']) ? (string)$prev['query_type'] : '';
     $results[$idx]['last_checked'] = $checked_at;
     $results[$idx]['just_checked'] = false;
+
+    $db_blocked = (isset($r['db_info']['blocked']) ? (int)$r['db_info']['blocked'] : 0);
+    $db_long = (isset($r['db_info']['long_queries']) ? (int)$r['db_info']['long_queries'] : 0);
+    $has_query_issue = (!empty($r['db_info']['db_ok']) && ($db_blocked > 0 || $db_long > 0));
+    $srv_name_q = strtoupper(trim($r['name']));
+    $db_ip_q = !empty($r['db_info']['db_name']) ? trim($r['db_info']['db_name']) : (string)parse_url($r['url'], PHP_URL_HOST);
+    $db_tag_q = ($db_ip_q !== '') ? (' (DB: ' . $db_ip_q . ')') : '';
+    if ($has_query_issue) {
+        $query_count++;
+        $cur_q_type = ($db_blocked > 0 && $db_long > 0) ? 'both' : ($db_blocked > 0 ? 'blocked' : 'long');
+        if ($query_type === '') {
+            $query_type = $cur_q_type;
+        } else if ($query_type !== $cur_q_type) {
+            $query_type = 'both';
+        }
+        if (!$query_alerted && $query_count >= $query_required_count && !empty($query_sms_targets)) {
+            $q_parts = array();
+            if ($db_blocked > 0) $q_parts[] = $db_blocked . ' Blocked ' . ($db_blocked === 1 ? 'query' : 'queries');
+            if ($db_long > 0) $q_parts[] = $db_long . ' Long (>10s) ' . ($db_long === 1 ? 'query' : 'queries');
+            $q_msg = 'DB Alert: ' . $srv_name_q . $db_tag_q . ' has ' . implode(' & ', $q_parts) . ' at ' . $checked_at;
+            if (sendDownSms($query_sms_targets, $q_msg)) {
+                $query_alerted = true;
+            }
+        }
+    } else {
+        if ($query_alerted && !empty($query_sms_targets)) {
+            $recovered_desc = ($query_type === 'blocked')
+                ? 'no blocked queries'
+                : (($query_type === 'long') ? 'no long (>10s) queries' : 'no blocked or long queries');
+            $q_ok_msg = 'DB Normal: ' . $srv_name_q . $db_tag_q . ' now has ' . $recovered_desc . ' at ' . $checked_at;
+            sendDownSms($query_sms_targets, $q_ok_msg);
+        }
+        $query_count = 0;
+        $query_alerted = false;
+        $query_type = '';
+    }
 
     if ($r['status'] === 'down' && strpos($r['reason'], 'DB Check Error:') !== 0) {
         $is_db_down = (strpos($r['reason'], 'DB Down') === 0 || strpos($r['reason'], 'Database') !== false);
@@ -626,11 +724,11 @@ foreach ($results as $idx => $r) {
             $down_count++;
         }
         $srv_label = (strtolower($r['name']) === 'serp') ? '' : (' ' . $r['name']);
-        if (!$alerted && $down_count >= $down_required_count) {
+        if (!$alerted && $down_count >= $down_required_count && !empty($down_sms_targets)) {
             $clean_reason = str_replace(array('https://', 'http://', '|'), '', $r['reason']);
             $prefix = $is_db_down ? 'SERP SERVER DATABASE DOWN' : 'SERP SERVER DOWN';
             $msg_text = $prefix . $srv_label . ' at ' . $checked_at . ' - ' . $clean_reason;
-            if (sendDownSms($sms_mobiles, $msg_text)) {
+            if (sendDownSms($down_sms_targets, $msg_text)) {
                 $alerted = true;
             }
         }
@@ -644,16 +742,19 @@ foreach ($results as $idx => $r) {
             'down_count' => $down_count,
             'alerted' => $alerted,
             'is_db' => $is_db_down,
+            'query_count' => $query_count,
+            'query_alerted' => $query_alerted,
+            'query_type' => $query_type,
             'last_check_ts' => $now_ts,
             'last_result' => $results[$idx]
         );
     } else {
         $up_sent = true;
-        if ($prev_st === 'down' && $alerted) {
+        if ($prev_st === 'down' && $alerted && !empty($down_sms_targets)) {
             $srv_label = (strtolower($r['name']) === 'serp') ? '' : (' ' . $r['name']);
             $prefix = $prev_is_db ? 'SERP SERVER DATABASE UP' : 'SERP SERVER UP';
             $msg_text = $prefix . $srv_label . ' working at ' . $checked_at;
-            $up_sent = sendDownSms($sms_mobiles, $msg_text);
+            $up_sent = sendDownSms($down_sms_targets, $msg_text);
         }
         if ($up_sent) {
             $sms_state[$srv_key] = array(
@@ -662,10 +763,16 @@ foreach ($results as $idx => $r) {
                 'down_count' => 0,
                 'alerted' => false,
                 'is_db' => false,
+                'query_count' => $query_count,
+                'query_alerted' => $query_alerted,
+                'query_type' => $query_type,
                 'last_check_ts' => $now_ts,
                 'last_result' => $results[$idx]
             );
         } else {
+            $sms_state[$srv_key]['query_count'] = $query_count;
+            $sms_state[$srv_key]['query_alerted'] = $query_alerted;
+            $sms_state[$srv_key]['query_type'] = $query_type;
             $sms_state[$srv_key]['last_check_ts'] = $now_ts;
             $sms_state[$srv_key]['last_result'] = $results[$idx];
         }
@@ -699,11 +806,13 @@ if ($lock_fp) {
     @fclose($lock_fp);
 }
 
+$app_settings = loadMonitorSettings($settings_file);
 echo safeJsonEncode(array(
     'checked_at' => $checked_at,
     'skipped_servers' => false,
     'worker_running' => isWorkerRunning(),
     'sms_ip' => $sms_ip,
+    'alarm_tone' => $app_settings['alarm_tone'],
     'my_network' => array(
         'status' => $net_status,
         'ms' => $net_ms,

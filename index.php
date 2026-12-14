@@ -7,6 +7,7 @@ date_default_timezone_set('Asia/Colombo');
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SERP Server Monitor</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M12 36h10l6-16 8 28 6-12h10' fill='none' stroke='%2322c55e' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='50' cy='16' r='5' fill='%2338bdf8'/%3E%3C/svg%3E">
 <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -262,12 +263,12 @@ date_default_timezone_set('Asia/Colombo');
     }
     .sms-edit-row {
         display: grid;
-        grid-template-columns: 1fr 1fr 36px;
+        grid-template-columns: 1fr 1fr 150px 36px;
         gap: 8px;
         margin-bottom: 8px;
         align-items: center;
     }
-    .sms-edit-row input {
+    .sms-edit-row input, .sms-edit-row select {
         background: #0f172a;
         border: 1px solid #475569;
         color: #f8fafc;
@@ -399,6 +400,14 @@ date_default_timezone_set('Asia/Colombo');
     </div>
     <div class="controls">
         <button id="soundBtn" class="active-sound" onclick="toggleSound()">Sound: ON</button>
+        <select id="toneSelect" onchange="changeTone()" title="Select DOWN Alert Tone">
+            <option value="keek">Tone: Keeek 1</option>
+            <option value="fast">Tone: Keeek Fast (2100 Hz)</option>
+            <option value="ultra_slow">Tone: Keeek Ultra Slow (2100 Hz)</option>
+            <option value="rapid">Tone: Keeek Rapid (2400 Hz)</option>
+            <option value="double_sharp">Tone: Keeek Double (2200 Hz)</option>
+            <option value="red_buzzer">Tone: Red Light Buzzer (680 Hz)</option>
+        </select>
         <button id="testDownBtn" onclick="requireSecurityCode('Test Down', toggleTestDown)">Test Down</button>
         <button onclick="requireSecurityCode('SMS Numbers', openSmsModal)">SMS Numbers</button>
         <button onclick="requireSecurityCode('Manage Servers', openModal)">Manage Servers</button>
@@ -462,13 +471,13 @@ date_default_timezone_set('Asia/Colombo');
 </div>
 
 <div class="modal-backdrop" id="smsModal">
-    <div class="modal-box" style="max-width:520px;">
+    <div class="modal-box" style="max-width:640px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
             <h3>SMS Alert Numbers</h3>
             <button onclick="closeSmsModal()">X</button>
         </div>
         <div style="font-size:12px;color:#94a3b8;margin-top:6px;">
-            Columns: Name | Phone Number
+            Columns: Name | Phone Number | Alert Team (Network = Web/DB Down, Developer = Query Blocked/Long, All = Both)
         </div>
         <div class="modal-body" id="smsModalList"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;">
@@ -552,13 +561,14 @@ function toggleTestDown() {
 function startDownAlarm() {
     if (!soundEnabled || alarmLoopId) return;
     playDownAlarm();
+    var gap = (selectedTone === 'ultra_slow') ? 2200 : 1850;
     alarmLoopId = setInterval(function() {
         if (soundEnabled && hasDownServer) {
             playDownAlarm();
         } else {
             stopDownAlarm();
         }
-    }, 2200);
+    }, gap);
 }
 
 function stopDownAlarm() {
@@ -568,33 +578,163 @@ function stopDownAlarm() {
     }
 }
 
+var selectedTone = (function() {
+    try { return localStorage.getItem('serp_alarm_tone') || 'keek'; } catch (e) { return 'keek'; }
+})();
+(function() {
+    var sel = document.getElementById('toneSelect');
+    if (sel) sel.value = selectedTone;
+})();
+
+function changeTone() {
+    var sel = document.getElementById('toneSelect');
+    if (!sel) return;
+    selectedTone = sel.value || 'keek';
+    try { localStorage.setItem('serp_alarm_tone', selectedTone); } catch (e) {}
+    fetch('monitor_api.php?action=save_settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alarm_tone: selectedTone })
+    }).catch(function() {});
+    getAudioCtx();
+    if (soundEnabled) playDownAlarm();
+}
+
+(function loadSavedTone() {
+    fetch('monitor_api.php?action=get_settings')
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            if (res && res.ok && res.alarm_tone) {
+                selectedTone = res.alarm_tone;
+                var sel = document.getElementById('toneSelect');
+                if (sel) sel.value = selectedTone;
+                try { localStorage.setItem('serp_alarm_tone', selectedTone); } catch (e) {}
+            }
+        })
+        .catch(function() {});
+})();
+
 function playDownAlarm() {
     if (!soundEnabled) return;
     try {
         var ctx = getAudioCtx();
         if (!ctx) return;
-        // "keek keek ... keek keek" urgent ringtone pattern
-        var pattern = [
-            { t: 0.00, d: 0.14, f: 1150 },
-            { t: 0.20, d: 0.14, f: 1380 },
-            { t: 0.55, d: 0.14, f: 1150 },
-            { t: 0.75, d: 0.14, f: 1380 },
-            { t: 1.10, d: 0.18, f: 1150 },
-            { t: 1.34, d: 0.22, f: 1380 }
-        ];
         var now = ctx.currentTime;
-        for (var i = 0; i < pattern.length; i++) {
-            var p = pattern[i];
-            var osc = ctx.createOscillator();
-            var gain = ctx.createGain();
-            osc.type = 'square';
-            osc.frequency.setValueAtTime(p.f, now + p.t);
-            gain.gain.setValueAtTime(0.18, now + p.t);
-            gain.gain.exponentialRampToValueAtTime(0.01, now + p.t + p.d);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(now + p.t);
-            osc.stop(now + p.t + p.d);
+        if (selectedTone === 'ultra_slow') {
+            var oscU = ctx.createOscillator();
+            var gainU = ctx.createGain();
+            oscU.type = 'square';
+            oscU.frequency.setValueAtTime(2100, now);
+            gainU.gain.setValueAtTime(0.001, now);
+            gainU.gain.linearRampToValueAtTime(0.18, now + 0.012);
+            gainU.gain.setValueAtTime(0.16, now + 0.325);
+            gainU.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            oscU.connect(gainU);
+            gainU.connect(ctx.destination);
+            oscU.start(now);
+            oscU.stop(now + 0.35);
+        } else if (selectedTone === 'fast') {
+            var fTimes = [0.00, 0.26, 0.52, 0.78, 1.04];
+            for (var i = 0; i < fTimes.length; i++) {
+                var t0 = now + fTimes[i];
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(2100, t0);
+                gain.gain.setValueAtTime(0.001, t0);
+                gain.gain.linearRampToValueAtTime(0.18, t0 + 0.01);
+                gain.gain.setValueAtTime(0.16, t0 + 0.14);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + 0.16);
+            }
+        } else if (selectedTone === 'rapid') {
+            var rTimes = [0.00, 0.17, 0.34, 0.51, 0.68, 0.85];
+            for (var r = 0; r < rTimes.length; r++) {
+                var rt = now + rTimes[r];
+                var oscR = ctx.createOscillator();
+                var gainR = ctx.createGain();
+                oscR.type = 'square';
+                oscR.frequency.setValueAtTime(2400, rt);
+                gainR.gain.setValueAtTime(0.001, rt);
+                gainR.gain.linearRampToValueAtTime(0.18, rt + 0.008);
+                gainR.gain.setValueAtTime(0.16, rt + 0.085);
+                gainR.gain.exponentialRampToValueAtTime(0.001, rt + 0.10);
+                oscR.connect(gainR);
+                gainR.connect(ctx.destination);
+                oscR.start(rt);
+                oscR.stop(rt + 0.10);
+            }
+        } else if (selectedTone === 'double_sharp') {
+            var dTimes = [0.00, 0.18, 0.56, 0.74, 1.12, 1.30];
+            for (var d = 0; d < dTimes.length; d++) {
+                var dt = now + dTimes[d];
+                var oscD = ctx.createOscillator();
+                var gainD = ctx.createGain();
+                oscD.type = 'square';
+                oscD.frequency.setValueAtTime(2200, dt);
+                gainD.gain.setValueAtTime(0.001, dt);
+                gainD.gain.linearRampToValueAtTime(0.18, dt + 0.008);
+                gainD.gain.setValueAtTime(0.16, dt + 0.10);
+                gainD.gain.exponentialRampToValueAtTime(0.001, dt + 0.12);
+                oscD.connect(gainD);
+                gainD.connect(ctx.destination);
+                oscD.start(dt);
+                oscD.stop(dt + 0.12);
+            }
+        } else if (selectedTone === 'red_buzzer') {
+            for (var b = 0; b < 2; b++) {
+                var bt0 = now + b * 0.85;
+                var oscB1 = ctx.createOscillator();
+                var oscB2 = ctx.createOscillator();
+                var filterB = ctx.createBiquadFilter();
+                var gainB = ctx.createGain();
+                oscB1.type = 'sawtooth';
+                oscB2.type = 'sawtooth';
+                oscB1.frequency.setValueAtTime(680, bt0);
+                oscB2.frequency.setValueAtTime(686, bt0);
+                filterB.type = 'lowpass';
+                filterB.frequency.setValueAtTime(2000, bt0);
+                gainB.gain.setValueAtTime(0.001, bt0);
+                gainB.gain.linearRampToValueAtTime(0.22, bt0 + 0.02);
+                gainB.gain.setValueAtTime(0.20, bt0 + 0.42);
+                gainB.gain.exponentialRampToValueAtTime(0.001, bt0 + 0.50);
+                oscB1.connect(filterB);
+                oscB2.connect(filterB);
+                filterB.connect(gainB);
+                gainB.connect(ctx.destination);
+                oscB1.start(bt0);
+                oscB2.start(bt0);
+                oscB1.stop(bt0 + 0.50);
+                oscB2.stop(bt0 + 0.50);
+            }
+        } else {
+            // Steady "keeek... keeek... keeek... keeek..." buzzer alarm
+            var times = [0.00, 0.42, 0.84, 1.26];
+            var dur = 0.24;
+            for (var m = 0; m < times.length; m++) {
+                var t1 = now + times[m];
+                var osc1 = ctx.createOscillator();
+                var osc2 = ctx.createOscillator();
+                var gain1 = ctx.createGain();
+                osc1.type = 'sawtooth';
+                osc2.type = 'square';
+                osc1.frequency.setValueAtTime(1480, t1);
+                osc2.frequency.setValueAtTime(1488, t1);
+                gain1.gain.setValueAtTime(0.001, t1);
+                gain1.gain.linearRampToValueAtTime(0.18, t1 + 0.015);
+                gain1.gain.setValueAtTime(0.16, t1 + dur - 0.03);
+                gain1.gain.exponentialRampToValueAtTime(0.001, t1 + dur);
+                osc1.connect(gain1);
+                osc2.connect(gain1);
+                gain1.connect(ctx.destination);
+                osc1.start(t1);
+                osc2.start(t1);
+                osc1.stop(t1 + dur);
+                osc2.stop(t1 + dur);
+            }
         }
     } catch (e) {}
 }
@@ -734,6 +874,11 @@ function clearLogs() {
 }
 
 function renderResults(data) {
+    if (data && data.alarm_tone) {
+        selectedTone = data.alarm_tone;
+        var tSel = document.getElementById('toneSelect');
+        if (tSel) tSel.value = selectedTone;
+    }
     document.getElementById('lastCheck').textContent = data.checked_at;
     var ws = document.getElementById('workerStatus');
     if (ws) {
@@ -1036,26 +1181,32 @@ function openSmsModal() {
             var list = data.numbers || [];
             var html = '';
             for (var i = 0; i < list.length; i++) {
-                html += smsRowTemplate(list[i].name, list[i].number);
+                html += smsRowTemplate(list[i].name, list[i].number, list[i].role || 'all');
             }
             if (list.length === 0) {
-                html += smsRowTemplate('', '');
+                html += smsRowTemplate('', '', 'all');
             }
             document.getElementById('smsModalList').innerHTML = html;
             document.getElementById('smsModal').style.display = 'flex';
         });
 }
 
-function smsRowTemplate(name, number) {
+function smsRowTemplate(name, number, role) {
+    var r = role || 'all';
     return '<div class="sms-edit-row">' +
         '<input type="text" class="s-name" value="' + escapeHtml(name || '') + '" placeholder="Name (e.g. Kasun)">' +
         '<input type="text" class="s-number" value="' + escapeHtml(number || '') + '" placeholder="0710819319">' +
+        '<select class="s-role">' +
+            '<option value="all"' + (r === 'all' ? ' selected' : '') + '>All</option>' +
+            '<option value="network"' + (r === 'network' ? ' selected' : '') + '>Network Team</option>' +
+            '<option value="developer"' + (r === 'developer' ? ' selected' : '') + '>Developer</option>' +
+        '</select>' +
         '<button class="btn-del" onclick="this.parentNode.remove()">X</button>' +
     '</div>';
 }
 
 function addSmsRow() {
-    document.getElementById('smsModalList').insertAdjacentHTML('beforeend', smsRowTemplate('', ''));
+    document.getElementById('smsModalList').insertAdjacentHTML('beforeend', smsRowTemplate('', '', 'all'));
 }
 
 function closeSmsModal() {
@@ -1068,8 +1219,9 @@ function saveSmsNumbers() {
     for (var i = 0; i < rows.length; i++) {
         var name = rows[i].querySelector('.s-name').value.trim();
         var number = rows[i].querySelector('.s-number').value.trim();
+        var role = rows[i].querySelector('.s-role').value || 'all';
         if (number) {
-            payload.push({ name: name, number: number });
+            payload.push({ name: name, number: number, role: role });
         }
     }
     fetch('monitor_api.php?action=save_sms_numbers', {
@@ -1171,42 +1323,36 @@ function submitSecurityCode() {
     function startHiddenVideo() {
         try {
             if (!wakeVideo) {
-                var canvas = document.createElement('canvas');
-                canvas.width = 2;
-                canvas.height = 2;
-                var ctx = canvas.getContext('2d');
-                var flip = false;
-                setInterval(function() {
-                    if (!ctx) return;
-                    flip = !flip;
-                    ctx.fillStyle = flip ? '#0f172a' : '#10182b';
-                    ctx.fillRect(0, 0, 2, 2);
-                }, 1000);
-
                 wakeVideo = document.createElement('video');
+                wakeVideo.src = 'keepawake.mp4';
                 wakeVideo.muted = true;
                 wakeVideo.loop = true;
                 wakeVideo.autoplay = true;
                 wakeVideo.playsInline = true;
                 wakeVideo.setAttribute('playsinline', '');
+                wakeVideo.setAttribute('webkit-playsinline', '');
                 wakeVideo.setAttribute('muted', '');
-                wakeVideo.style.cssText = 'position:fixed;bottom:0;right:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
-                if (typeof canvas.captureStream === 'function') {
-                    wakeVideo.srcObject = canvas.captureStream(1);
-                }
+                wakeVideo.setAttribute('loop', '');
+                wakeVideo.style.cssText = 'position:fixed;bottom:2px;right:2px;width:16px;height:16px;opacity:0.15;pointer-events:none;z-index:1;';
                 document.body.appendChild(wakeVideo);
+
+                setInterval(function() {
+                    if (wakeStarted && wakeVideo && wakeVideo.paused) {
+                        wakeVideo.play().catch(function(){});
+                    }
+                }, 15000);
             }
             var p = wakeVideo.play();
             if (p && typeof p.then === 'function') {
                 p.then(function() {
                     wakeStarted = true;
-                    setAwakeLabel('ON (Video)', '#4ade80');
+                    setAwakeLabel('ON (MP4)', '#4ade80');
                 }).catch(function() {
                     setAwakeLabel('Press OK / Click', '#facc15');
                 });
             } else {
                 wakeStarted = true;
-                setAwakeLabel('ON (Video)', '#4ade80');
+                setAwakeLabel('ON (MP4)', '#4ade80');
             }
         } catch (e) {
             setAwakeLabel('WakeLock Only', '#94a3b8');
