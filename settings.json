@@ -1,3 +1,7 @@
 {
-    "alarm_tone": "voice_soft_slow"
+    "alarm_tone": "ultra_slow",
+    "sms_web_down": true,
+    "sms_db_down": true,
+    "sms_db_blocked": true,
+    "sms_db_long": false
 }

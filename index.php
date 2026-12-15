@@ -244,7 +244,7 @@ date_default_timezone_set('Asia/Colombo');
         border: 1px solid #475569;
         border-radius: 10px;
         width: 100%;
-        max-width: 920px;
+        max-width: 1060px;
         max-height: 85vh;
         display: flex;
         flex-direction: column;
@@ -256,7 +256,7 @@ date_default_timezone_set('Asia/Colombo');
     }
     .srv-edit-row {
         display: grid;
-        grid-template-columns: 90px 1fr 130px 95px 95px 105px 75px 36px;
+        grid-template-columns: 82px 1fr 122px 82px 80px 90px 68px 64px 64px 36px;
         gap: 8px;
         margin-bottom: 8px;
         align-items: center;
@@ -359,15 +359,23 @@ date_default_timezone_set('Asia/Colombo');
         align-content: stretch;
     }
     body.tv-fullscreen .srv-card {
-        padding: 10px 12px;
+        padding: 8px 10px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
         min-height: 0;
+        overflow: hidden;
     }
-    body.tv-fullscreen .srv-url { margin-bottom: 4px; }
-    body.tv-fullscreen .gauge-wrap { margin: 2px 0; }
-    body.tv-fullscreen .spark-wrap { height: 34px; padding: 4px; margin-bottom: 4px; }
+    body.tv-fullscreen .srv-header { margin-bottom: 2px; }
+    body.tv-fullscreen .srv-name { font-size: 14px; }
+    body.tv-fullscreen .srv-url { margin-bottom: 2px; font-size: 10px; }
+    body.tv-fullscreen .gauge-wrap { margin: 0; flex: 1; min-height: 0; align-items: center; }
+    body.tv-fullscreen .gauge-wrap svg { width: 100%; height: 100%; max-width: 195px; max-height: 165px; }
+    body.tv-fullscreen .speed-row { margin-top: 2px; }
+    body.tv-fullscreen .speed-meta { font-size: 10px; }
+    body.tv-fullscreen .db-meta-line { font-size: 9.2px; letter-spacing: -0.2px; margin-bottom: 3px !important; }
+    body.tv-fullscreen .spark-wrap { height: 26px; padding: 3px; margin-bottom: 3px; }
+    body.tv-fullscreen .srv-reason { font-size: 11px; min-height: 14px; }
     .tv-exit-btn {
         display: none;
         position: fixed;
@@ -460,7 +468,7 @@ date_default_timezone_set('Asia/Colombo');
             <button onclick="closeModal()">X</button>
         </div>
         <div style="font-size:12px;color:#94a3b8;margin-top:6px;">
-            Columns: Name | URL | DB Host (IP,Port) | DB Name | DB User | DB Pass | Check (s)
+            Columns: Name | URL | DB Host (IP,Port) | DB Name | DB User | DB Pass | Check (s) | Long (s) | Min Long
         </div>
         <div class="modal-body" id="modalList"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;">
@@ -474,13 +482,39 @@ date_default_timezone_set('Asia/Colombo');
 </div>
 
 <div class="modal-backdrop" id="smsModal">
-    <div class="modal-box" style="max-width:640px;">
+    <div class="modal-box" style="max-width:780px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
             <h3>SMS Alert Numbers</h3>
             <button onclick="closeSmsModal()">X</button>
         </div>
         <div style="font-size:12px;color:#94a3b8;margin-top:6px;">
             Columns: Name | Phone Number | Alert Team (Network = Web/DB Down, Developer = Query Blocked/Long, All = Both)
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;white-space:nowrap;">
+                    <input type="checkbox" id="chkSmsWebDown" checked> Web Down (SMS &amp; Tone)
+                </label>
+                <select id="toneSmsWebDown" class="alert-tone-sel" onchange="previewAlertTone(this.value)" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:5px;padding:3px 6px;font-size:12px;max-width:155px;"></select>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;white-space:nowrap;">
+                    <input type="checkbox" id="chkSmsDbDown" checked> DB Down (SMS &amp; Tone)
+                </label>
+                <select id="toneSmsDbDown" class="alert-tone-sel" onchange="previewAlertTone(this.value)" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:5px;padding:3px 6px;font-size:12px;max-width:155px;"></select>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;white-space:nowrap;">
+                    <input type="checkbox" id="chkSmsDbBlocked" checked> DB Blocked (SMS &amp; Tone)
+                </label>
+                <select id="toneSmsDbBlocked" class="alert-tone-sel" onchange="previewAlertTone(this.value)" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:5px;padding:3px 6px;font-size:12px;max-width:155px;"></select>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;white-space:nowrap;">
+                    <input type="checkbox" id="chkSmsDbLong" checked> DB Long (SMS &amp; Tone)
+                </label>
+                <select id="toneSmsDbLong" class="alert-tone-sel" onchange="previewAlertTone(this.value)" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:5px;padding:3px 6px;font-size:12px;max-width:155px;"></select>
+            </div>
         </div>
         <div class="modal-body" id="smsModalList"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;">
@@ -571,31 +605,51 @@ function isVoiceTone(t) {
     return t === 'voice_female' || t === 'voice_uk_girl' || t === 'voice_soft_slow';
 }
 
-function startDownAlarm() {
-    if (!soundEnabled || alarmActive) return;
+var activeAlarmGen = 0;
+var toneChangeTs = 0;
+var activePlayingTone = '';
+var appSmsAlerts = { web_down: true, db_down: true, db_blocked: true, db_long: true };
+var appAlertTones = {};
+
+function previewAlertTone(val) {
+    getAudioCtx();
+    if (soundEnabled) {
+        playDownAlarm(val);
+    }
+}
+
+function startDownAlarm(overrideTone) {
+    var tUse = overrideTone || selectedTone;
+    if (!soundEnabled) return;
+    if (alarmActive && activePlayingTone === tUse) return;
+    if (alarmActive) stopDownAlarm();
     alarmActive = true;
-    if (isVoiceTone(selectedTone) && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+    activePlayingTone = tUse;
+    var myGen = activeAlarmGen;
+    if (isVoiceTone(tUse) && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
         var runVoiceCycle = function() {
-            if (!alarmActive || !soundEnabled || !hasDownServer || !isVoiceTone(selectedTone)) {
-                stopDownAlarm();
+            if (myGen !== activeAlarmGen || !alarmActive || !soundEnabled || !hasDownServer || !isVoiceTone(activePlayingTone)) {
+                return;
+            }
+            if (window.speechSynthesis.speaking) {
+                alarmTimeoutId = setTimeout(runVoiceCycle, 500);
                 return;
             }
             playFemaleVoiceAlert(function() {
-                if (!alarmActive || !soundEnabled || !hasDownServer || !isVoiceTone(selectedTone)) {
-                    stopDownAlarm();
+                if (myGen !== activeAlarmGen || !alarmActive || !soundEnabled || !hasDownServer || !isVoiceTone(activePlayingTone)) {
                     return;
                 }
                 alarmTimeoutId = setTimeout(runVoiceCycle, 3500);
-            });
+            }, activePlayingTone);
         };
         runVoiceCycle();
         return;
     }
-    playDownAlarm();
-    var gap = (selectedTone === 'ultra_slow') ? 2200 : 1850;
+    playDownAlarm(tUse);
+    var gap = (tUse === 'ultra_slow') ? 4500 : 1850;
     alarmLoopId = setInterval(function() {
-        if (soundEnabled && hasDownServer) {
-            playDownAlarm();
+        if (myGen === activeAlarmGen && soundEnabled && hasDownServer) {
+            playDownAlarm(activePlayingTone);
         } else {
             stopDownAlarm();
         }
@@ -603,7 +657,9 @@ function startDownAlarm() {
 }
 
 function stopDownAlarm() {
+    activeAlarmGen++;
     alarmActive = false;
+    activePlayingTone = '';
     if (alarmLoopId) {
         clearInterval(alarmLoopId);
         alarmLoopId = null;
@@ -611,6 +667,10 @@ function stopDownAlarm() {
     if (alarmTimeoutId) {
         clearTimeout(alarmTimeoutId);
         alarmTimeoutId = null;
+    }
+    if (window._voiceDelayId) {
+        clearTimeout(window._voiceDelayId);
+        window._voiceDelayId = null;
     }
     if (window.speechSynthesis) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -629,6 +689,7 @@ function changeTone() {
     var sel = document.getElementById('toneSelect');
     if (!sel) return;
     selectedTone = sel.value || 'keek';
+    toneChangeTs = Date.now();
     try { localStorage.setItem('serp_alarm_tone', selectedTone); } catch (e) {}
     fetch('monitor_api.php?action=save_settings', {
         method: 'POST',
@@ -637,12 +698,16 @@ function changeTone() {
     }).catch(function() {});
     getAudioCtx();
     stopDownAlarm();
+    var myGen = activeAlarmGen;
     if (soundEnabled) {
-        if (hasDownServer) {
-            startDownAlarm();
-        } else {
-            playDownAlarm();
-        }
+        setTimeout(function() {
+            if (myGen !== activeAlarmGen || !soundEnabled) return;
+            if (hasDownServer) {
+                startDownAlarm();
+            } else {
+                playDownAlarm();
+            }
+        }, 150);
     }
 }
 
@@ -683,51 +748,53 @@ function playSoftPaChime() {
     } catch (e) {}
 }
 
-function playFemaleVoiceAlert(onDone) {
+function playFemaleVoiceAlert(onDone, toneOverride) {
     if (!soundEnabled) {
         if (onDone) onDone();
         return;
     }
+    var curTone = toneOverride || activePlayingTone || selectedTone;
     var names = (typeof downServerNames !== 'undefined' && downServerNames.length > 0)
         ? downServerNames.join(', ')
         : 'SERP';
-    var verb = (typeof downServerNames !== 'undefined' && downServerNames.length > 1) ? 'servers are down.' : 'server is down.';
-    var text = 'Attention please, ' + names + ' ' + verb;
+    var verb = (typeof downServerNames !== 'undefined' && downServerNames.length > 1) ? 'servers are down' : 'server is down';
+    var text = 'Attention please ' + names + ' ' + verb;
     if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
         try {
-            window.speechSynthesis.cancel();
-            playSoftPaChime();
+            if (!onDone && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+                window.speechSynthesis.cancel();
+            }
             var utter = new SpeechSynthesisUtterance(text);
             var voices = window.speechSynthesis.getVoices() || [];
             var femaleVoice = null;
             var preferred;
             var targetLang = 'en-US';
-            var targetPitch = 1.05;
-            var targetRate = 0.90;
-            if (selectedTone === 'voice_uk_girl') {
+            var targetPitch = 1.0;
+            var targetRate = 0.95;
+            if (curTone === 'voice_uk_girl') {
                 preferred = [
                     'google uk english female', 'sonia online', 'libby online',
                     'sonia', 'libby', 'hazel', 'fiona', 'kate', 'serena', 'martha', 'female'
                 ];
                 targetLang = 'en-GB';
-                targetPitch = 1.04;
-                targetRate = 0.90;
-            } else if (selectedTone === 'voice_soft_slow') {
+                targetPitch = 1.0;
+                targetRate = 0.94;
+            } else if (curTone === 'voice_soft_slow') {
                 preferred = [
                     'emma online', 'aria online', 'google uk english female',
                     'samantha', 'karen', 'moira', 'google us english', 'zira', 'female'
                 ];
                 targetLang = 'en-US';
-                targetPitch = 1.12;
-                targetRate = 0.84;
+                targetPitch = 1.0;
+                targetRate = 0.90;
             } else {
                 preferred = [
                     'ava online', 'jenny online', 'aria online', 'google us english',
                     'jenny', 'aria', 'ava', 'samantha', 'victoria', 'zira', 'female'
                 ];
                 targetLang = 'en-US';
-                targetPitch = 1.05;
-                targetRate = 0.90;
+                targetPitch = 1.0;
+                targetRate = 0.95;
             }
             for (var p = 0; p < preferred.length && !femaleVoice; p++) {
                 for (var v = 0; v < voices.length; v++) {
@@ -753,11 +820,20 @@ function playFemaleVoiceAlert(onDone) {
                     }
                 }
             }
+            if (voices.length === 0) {
+                playSoftPaChime();
+                setTimeout(function() {
+                    if (soundEnabled) playStuckBeep();
+                    if (onDone) onDone();
+                }, 480);
+                return;
+            }
             if (femaleVoice) utter.voice = femaleVoice;
             utter.lang = (femaleVoice && femaleVoice.lang) ? femaleVoice.lang : targetLang;
             utter.pitch = targetPitch;
             utter.rate = targetRate;
             utter.volume = 1.0;
+            window._activeUtter = utter;
             var doneCalled = false;
             var fallbackTimer = null;
             var finish = function() {
@@ -770,31 +846,77 @@ function playFemaleVoiceAlert(onDone) {
                 if (onDone) onDone();
             };
             utter.onend = finish;
-            utter.onerror = finish;
+            utter.onerror = function(e) {
+                var errType = e && e.error ? String(e.error) : '';
+                if (errType === 'interrupted' || errType === 'canceled') {
+                    finish();
+                    return;
+                }
+                if (femaleVoice && !femaleVoice.localService && soundEnabled) {
+                    try {
+                        var localV = null;
+                        for (var lv = 0; lv < voices.length; lv++) {
+                            if (voices[lv].localService && voices[lv].lang && voices[lv].lang.toLowerCase().indexOf('en') === 0) {
+                                localV = voices[lv];
+                                break;
+                            }
+                        }
+                        if (localV) {
+                            var u2 = new SpeechSynthesisUtterance(text);
+                            u2.voice = localV;
+                            u2.lang = localV.lang || 'en-US';
+                            u2.pitch = targetPitch;
+                            u2.rate = targetRate;
+                            u2.volume = 1.0;
+                            u2.onend = finish;
+                            u2.onerror = finish;
+                            window._activeUtter = u2;
+                            window.speechSynthesis.resume();
+                            window.speechSynthesis.speak(u2);
+                            return;
+                        }
+                    } catch (e2) {}
+                }
+                finish();
+            };
             if (onDone) {
-                fallbackTimer = setTimeout(finish, 10000);
+                fallbackTimer = setTimeout(finish, 12000);
             }
-            setTimeout(function() {
-                if (soundEnabled) window.speechSynthesis.speak(utter);
-                else finish();
-            }, 420);
+            if (window._voiceDelayId) {
+                clearTimeout(window._voiceDelayId);
+                window._voiceDelayId = null;
+            }
+            window._voiceDelayId = setTimeout(function() {
+                window._voiceDelayId = null;
+                if (soundEnabled && (!onDone || (alarmActive && hasDownServer))) {
+                    try { window.speechSynthesis.resume(); } catch (e3) {}
+                    window.speechSynthesis.speak(utter);
+                } else {
+                    finish();
+                }
+            }, 120);
             return;
         } catch (err) {}
     }
-    if (onDone) onDone();
+    playSoftPaChime();
+    if (onDone) setTimeout(onDone, 600);
 }
 
-function playDownAlarm() {
+function playDownAlarm(toneOverride) {
     if (!soundEnabled) return;
-    if (isVoiceTone(selectedTone)) {
-        playFemaleVoiceAlert();
-        if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') return;
+    var curTone = toneOverride || activePlayingTone || selectedTone;
+    if (isVoiceTone(curTone)) {
+        if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+            playFemaleVoiceAlert(null, curTone);
+            return;
+        }
+        playSoftPaChime();
     }
     try {
         var ctx = getAudioCtx();
         if (!ctx) return;
         var now = ctx.currentTime;
-        if (selectedTone === 'ultra_slow') {
+        if (curTone === 'ultra_slow') {
             var oscU = ctx.createOscillator();
             var gainU = ctx.createGain();
             oscU.type = 'square';
@@ -807,7 +929,7 @@ function playDownAlarm() {
             gainU.connect(ctx.destination);
             oscU.start(now);
             oscU.stop(now + 0.35);
-        } else if (selectedTone === 'fast') {
+        } else if (curTone === 'fast') {
             var fTimes = [0.00, 0.26, 0.52, 0.78, 1.04];
             for (var i = 0; i < fTimes.length; i++) {
                 var t0 = now + fTimes[i];
@@ -824,7 +946,7 @@ function playDownAlarm() {
                 osc.start(t0);
                 osc.stop(t0 + 0.16);
             }
-        } else if (selectedTone === 'rapid') {
+        } else if (curTone === 'rapid') {
             var rTimes = [0.00, 0.17, 0.34, 0.51, 0.68, 0.85];
             for (var r = 0; r < rTimes.length; r++) {
                 var rt = now + rTimes[r];
@@ -841,7 +963,7 @@ function playDownAlarm() {
                 oscR.start(rt);
                 oscR.stop(rt + 0.10);
             }
-        } else if (selectedTone === 'double_sharp') {
+        } else if (curTone === 'double_sharp') {
             var dTimes = [0.00, 0.18, 0.56, 0.74, 1.12, 1.30];
             for (var d = 0; d < dTimes.length; d++) {
                 var dt = now + dTimes[d];
@@ -858,7 +980,7 @@ function playDownAlarm() {
                 oscD.start(dt);
                 oscD.stop(dt + 0.12);
             }
-        } else if (selectedTone === 'red_buzzer') {
+        } else if (curTone === 'red_buzzer') {
             for (var b = 0; b < 2; b++) {
                 var bt0 = now + b * 0.85;
                 var oscB1 = ctx.createOscillator();
@@ -933,10 +1055,26 @@ function playStuckBeep() {
     } catch (e) {}
 }
 
-function statusLabel(st) {
+function statusLabel(st, srv) {
     if (st === 'online') return 'ONLINE';
-    if (st === 'slow') return 'SLOW';
-    if (st === 'hung') return 'STUCK';
+    if (st === 'slow') {
+        if (srv) {
+            var isWebSlow = (srv.total_ms >= (srv.slow_ms || 2000));
+            var lVal = (srv.db_info && srv.db_info.max_db_long !== undefined) ? srv.db_info.max_db_long : (srv.db_info ? srv.db_info.long_queries : 0);
+            var isDbSlow = (srv.db_info && srv.db_info.db_ok && lVal >= (srv.db_info.long_min || 3)) ||
+                (srv.reason && srv.reason.indexOf('DB ') === 0);
+            if (isWebSlow && isDbSlow) return 'WEB & QUERY SLOW';
+            if (isDbSlow) return 'QUERY RUNNING LONG';
+            if (isWebSlow) return 'WEB SLOW';
+        }
+        return 'SLOW';
+    }
+    if (st === 'hung') {
+        if (srv && srv.db_info && srv.db_info.db_ok && srv.db_info.blocked > 0) {
+            return 'QUERY BLOCKED';
+        }
+        return 'STUCK';
+    }
     return 'DOWN';
 }
 
@@ -1048,10 +1186,14 @@ function clearLogs() {
 }
 
 function renderResults(data) {
-    if (data && data.alarm_tone) {
+    if (data && data.alarm_tone && (Date.now() - toneChangeTs) > 8000) {
+        var changedFromRemote = (selectedTone !== data.alarm_tone);
         selectedTone = data.alarm_tone;
         var tSel = document.getElementById('toneSelect');
         if (tSel) tSel.value = selectedTone;
+        if (changedFromRemote && alarmActive) {
+            stopDownAlarm();
+        }
     }
     document.getElementById('lastCheck').textContent = data.checked_at;
     var ws = document.getElementById('workerStatus');
@@ -1078,7 +1220,7 @@ function renderResults(data) {
         document.getElementById('myNetText').innerHTML = '<span class="badge badge-' + mn.status + '">' + netLabel + '</span> ' + escapeHtml(mn.message);
         if (mn.status !== 'online') {
             myNetDown = true;
-            document.getElementById('myNetWarn').innerHTML = '<span style="color:#fca5a5;">My Computer Network GOOD nathi nisa server check karanne na (GOOD unama auto check wenawa).</span>';
+            document.getElementById('myNetWarn').innerHTML = '<span style="color:#fca5a5;">Network unstable — paused checks until connection recovers.</span>';
         } else {
             document.getElementById('myNetWarn').textContent = 'Laptop internet OK';
         }
@@ -1093,18 +1235,27 @@ function renderResults(data) {
             }
             return;
         }
-        document.getElementById('sumOnline').textContent = '-';
-        document.getElementById('sumSlow').textContent = '-';
-        document.getElementById('sumHung').textContent = '-';
-        document.getElementById('sumDown').textContent = '-';
-        document.getElementById('sumAvg').textContent = '-';
-        document.getElementById('serverGrid').innerHTML = '<div class="sum-card" style="grid-column:1/-1;text-align:center;color:#fca5a5;padding:24px;font-size:15px;">My Computer Network is not GOOD — Server meters hidden until internet recovers.</div>';
+        if (!document.getElementById('serverGrid').querySelector('.srv-card')) {
+            document.getElementById('sumOnline').textContent = '-';
+            document.getElementById('sumSlow').textContent = '-';
+            document.getElementById('sumHung').textContent = '-';
+            document.getElementById('sumDown').textContent = '-';
+            document.getElementById('sumAvg').textContent = '-';
+            document.getElementById('serverGrid').innerHTML = '<div class="sum-card" style="grid-column:1/-1;text-align:center;color:#fca5a5;padding:24px;font-size:15px;">My Computer Network is not GOOD — waiting for internet to recover.</div>';
+        }
         return;
     }
 
+    if (data && data.sms_alerts) {
+        appSmsAlerts = data.sms_alerts;
+    }
+    if (data && data.alert_tones) {
+        appAlertTones = data.alert_tones;
+    }
     var list = data.results || [];
 
     var cOnline = 0, cSlow = 0, cHung = 0, cDown = 0, cActiveDown = 0;
+    var hasWebDown = false, hasDbDown = false, hasDbBlocked = false, hasDbLong = false;
     downServerNames = [];
     var speedSum = 0, speedCnt = 0;
     var needBeep = false;
@@ -1120,7 +1271,15 @@ function renderResults(data) {
             if (s.check_interval !== 0) {
                 cActiveDown++;
                 downServerNames.push(s.name || 'SERP');
+                var isDbD = s.reason && (s.reason.indexOf('DB Down') === 0 || s.reason.indexOf('Database') !== -1);
+                if (isDbD) hasDbDown = true;
+                else hasWebDown = true;
             }
+        }
+        if (s.check_interval !== 0 && s.db_info && s.db_info.db_ok) {
+            if (s.db_info.blocked > 0) hasDbBlocked = true;
+            var lValA = (s.db_info.max_db_long !== undefined) ? s.db_info.max_db_long : s.db_info.long_queries;
+            if (lValA >= (s.db_info.long_min || 3)) hasDbLong = true;
         }
 
         if (s.status !== 'down') {
@@ -1150,10 +1309,13 @@ function renderResults(data) {
 
         var dbLine = '';
         if (s.db_info && s.db_info.db_ok) {
-            dbLine = '<div class="speed-meta" style="margin-bottom:6px;color:#cbd5e1;">' +
-                'DB: <strong>' + escapeHtml(s.db_info.db_name || '-') + '</strong> | ' +
-                'Blocked: <strong style="color:' + (s.db_info.blocked > 0 ? '#fb923c' : '#4ade80') + '">' + s.db_info.blocked + '</strong> | ' +
-                'Long(&gt;10s): <strong style="color:' + (s.db_info.long_queries > 0 ? '#facc15' : '#4ade80') + '">' + s.db_info.long_queries + '</strong>' +
+            var lSec = s.db_info.long_sec ? s.db_info.long_sec : 10;
+            dbLine = '<div class="speed-meta db-meta-line" style="margin-bottom:6px;color:#cbd5e1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;">' +
+                '<span style="white-space:nowrap;">DB: <strong>' + escapeHtml(s.db_info.db_name || '-') + '</strong></span>' +
+                '<span style="color:#475569;">|</span>' +
+                '<span style="white-space:nowrap;">Blocked: <strong style="color:' + (s.db_info.blocked > 0 ? '#fb923c' : '#4ade80') + '">' + s.db_info.blocked + '</strong></span>' +
+                '<span style="color:#475569;">|</span>' +
+                '<span style="white-space:nowrap;">Long(&gt;' + lSec + 's): <strong style="color:' + (s.db_info.long_queries > 0 ? '#facc15' : '#4ade80') + '">' + s.db_info.long_queries + '</strong></span>' +
             '</div>';
         }
 
@@ -1164,7 +1326,7 @@ function renderResults(data) {
                     '<span class="req-arrow up' + (s.just_checked ? ' active' : '') + '" title="Request sent">&#9650;</span>' +
                     '<span class="req-arrow down' + (s.just_checked ? ' active' : '') + '" title="Response received">&#9660;</span>' +
                 '</span>' +
-                '<span class="badge badge-' + s.status + '">' + statusLabel(s.status) + '</span>' +
+                '<span class="badge badge-' + s.status + '">' + statusLabel(s.status, s) + '</span>' +
             '</div>' +
             '<div class="srv-url"><a href="' + escapeHtml(s.url) + '" target="_blank">' + escapeHtml(s.url) + '</a> ' + (s.check_interval === 0 ? '<strong style="color:#f87171;">(Paused)</strong>' : '<span style="color:#64748b;">(' + (s.check_interval || 5) + 's)</span>') + '</div>' +
             buildSpeedometer(s) +
@@ -1190,9 +1352,22 @@ function renderResults(data) {
     document.getElementById('sumDown').textContent = cDown;
     document.getElementById('sumAvg').textContent = speedCnt > 0 ? Math.round(speedSum / speedCnt) + ' ms' : '-';
 
-    if (cActiveDown > 0 && !myNetDown) {
+    var targetAlertTone = '';
+    if (!myNetDown) {
+        if (hasWebDown && appSmsAlerts.web_down !== false) {
+            targetAlertTone = appAlertTones.web_down || selectedTone;
+        } else if (hasDbDown && appSmsAlerts.db_down !== false) {
+            targetAlertTone = appAlertTones.db_down || selectedTone;
+        } else if (hasDbBlocked && appSmsAlerts.db_blocked !== false) {
+            targetAlertTone = appAlertTones.db_blocked || selectedTone;
+        } else if (hasDbLong && appSmsAlerts.db_long !== false) {
+            targetAlertTone = appAlertTones.db_long || selectedTone;
+        }
+    }
+
+    if (targetAlertTone !== '') {
         hasDownServer = true;
-        startDownAlarm();
+        startDownAlarm(targetAlertTone);
     } else {
         hasDownServer = false;
         stopDownAlarm();
@@ -1206,9 +1381,83 @@ function escapeHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function showBrowserOfflineUi(reasonText, isBrowserOffline) {
+    hasDownServer = false;
+    stopDownAlarm();
+    var netBar = document.getElementById('netBar');
+    if (netBar) netBar.className = 'net-bar net-down';
+    var myNetText = document.getElementById('myNetText');
+    if (myNetText) {
+        myNetText.innerHTML = '<span class="badge badge-down">NO INTERNET</span> ' + escapeHtml(isBrowserOffline ? 'Laptop / Device Disconnected' : reasonText);
+    }
+    var myNetWarn = document.getElementById('myNetWarn');
+    if (myNetWarn) {
+        myNetWarn.innerHTML = '<span style="color:#fca5a5;">' + escapeHtml(isBrowserOffline ? 'No internet connection — auto-retrying when online.' : 'Cannot reach monitor server (' + reasonText + ').') + '</span>';
+    }
+    var grid = document.getElementById('serverGrid');
+    if (grid && !grid.querySelector('.srv-card')) {
+        document.getElementById('sumOnline').textContent = '-';
+        document.getElementById('sumSlow').textContent = '-';
+        document.getElementById('sumHung').textContent = '-';
+        document.getElementById('sumDown').textContent = '-';
+        document.getElementById('sumAvg').textContent = '-';
+        var msg = isBrowserOffline
+            ? 'No Internet on this Computer / TV — waiting for internet to recover.'
+            : ('Cannot reach monitor server (' + reasonText + ') — Check your internet or AWS server.');
+        grid.innerHTML = '<div class="sum-card" style="grid-column:1/-1;text-align:center;color:#fca5a5;padding:24px;font-size:15px;">' + escapeHtml(msg) + '</div>';
+    }
+}
+
+var activeFetchCtrl = null;
+var activeFetchGen = 0;
+var browserOfflineLogged = false;
+
+window.addEventListener('offline', function() {
+    activeFetchGen++;
+    if (activeFetchCtrl) {
+        try { activeFetchCtrl.abort(); } catch (e) {}
+        activeFetchCtrl = null;
+    }
+    checking = false;
+    var btn = document.getElementById('checkBtn');
+    if (btn) {
+        btn.textContent = 'Check Now';
+        btn.disabled = false;
+    }
+    if (!browserOfflineLogged) {
+        browserOfflineLogged = true;
+        addLog('My Computer Network: No Internet (Disconnected)', 'down');
+    }
+    showBrowserOfflineUi('No Internet', true);
+});
+window.addEventListener('online', function() {
+    browserOfflineLogged = false;
+    activeFetchGen++;
+    if (activeFetchCtrl) {
+        try { activeFetchCtrl.abort(); } catch (e) {}
+        activeFetchCtrl = null;
+    }
+    checking = false;
+    var btn = document.getElementById('checkBtn');
+    if (btn) {
+        btn.textContent = 'Check Now';
+        btn.disabled = false;
+    }
+    runCheck();
+});
+
 function runCheck(isForce) {
     if (checking) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!browserOfflineLogged) {
+            browserOfflineLogged = true;
+            addLog('My Computer Network: No Internet (Disconnected)', 'down');
+        }
+        showBrowserOfflineUi('No Internet', true);
+        return;
+    }
     checking = true;
+    var myFetchGen = ++activeFetchGen;
     var btn = document.getElementById('checkBtn');
     btn.textContent = 'Checking...';
     btn.disabled = true;
@@ -1217,7 +1466,24 @@ function runCheck(isForce) {
     if (isForce) apiUrl += '&force=1';
     if (testDownMode) apiUrl += '&test_down=1';
 
-    fetch(apiUrl)
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    activeFetchCtrl = ctrl;
+    var reqTimeoutId = setTimeout(function() {
+        if (ctrl) {
+            try { ctrl.abort(); } catch (e) {}
+        }
+    }, 30000);
+    var safetyResetId = setTimeout(function() {
+        if (myFetchGen === activeFetchGen && checking) {
+            checking = false;
+            btn.textContent = 'Check Now';
+            btn.disabled = false;
+            countdownVal = 5;
+        }
+    }, 35000);
+
+    var fetchOpts = ctrl ? { signal: ctrl.signal } : {};
+    fetch(apiUrl, fetchOpts)
         .then(function(r) {
             return r.text().then(function(txt) {
                 if (!r.ok) {
@@ -1231,23 +1497,36 @@ function runCheck(isForce) {
             });
         })
         .then(function(data) {
+            if (myFetchGen !== activeFetchGen) return;
+            browserOfflineLogged = false;
             renderResults(data);
         })
         .catch(function(err) {
-            hasDownServer = false;
-            stopDownAlarm();
-            var reason = (err && err.message) ? err.message : 'Connection failed';
-            addLog('Monitor deploy server not working (' + reason + ')', 'down');
-            var grid = document.getElementById('serverGrid');
-            if (grid && grid.innerHTML.trim() === '') {
-                grid.innerHTML = '<div class="sum-card" style="grid-column:1/-1;text-align:center;color:#fca5a5;padding:24px;font-size:15px;">Monitor deploy server not working (' + escapeHtml(reason) + ')</div>';
+            if (myFetchGen !== activeFetchGen) return;
+            var isOff = (typeof navigator !== 'undefined' && navigator.onLine === false);
+            var reason = (err && err.name === 'AbortError')
+                ? 'Request timeout (30s)'
+                : ((err && err.message) ? err.message : 'Connection failed');
+            if (isOff) {
+                if (!browserOfflineLogged) {
+                    browserOfflineLogged = true;
+                    addLog('My Computer Network: No Internet (Disconnected)', 'down');
+                }
+            } else {
+                addLog('Cannot reach monitor server (' + reason + ')', 'down');
             }
+            showBrowserOfflineUi(reason, isOff);
         })
         .finally(function() {
-            checking = false;
-            btn.textContent = 'Check Now';
-            btn.disabled = false;
-            countdownVal = 5;
+            clearTimeout(reqTimeoutId);
+            clearTimeout(safetyResetId);
+            if (myFetchGen === activeFetchGen) {
+                activeFetchCtrl = null;
+                checking = false;
+                btn.textContent = 'Check Now';
+                btn.disabled = false;
+                countdownVal = 5;
+            }
         });
 }
 
@@ -1274,16 +1553,20 @@ function openModal() {
             var list = data.servers || [];
             var html = '';
             for (var i = 0; i < list.length; i++) {
-                html += rowTemplate(list[i].name, list[i].url, list[i].db_host, list[i].slow_ms, list[i].hung_ms, list[i].db_name, list[i].db_user, list[i].db_pass, list[i].check_interval);
+                html += rowTemplate(list[i].name, list[i].url, list[i].db_host, list[i].slow_ms, list[i].hung_ms, list[i].db_name, list[i].db_user, list[i].db_pass, list[i].check_interval, list[i].long_query_sec, list[i].long_query_min);
             }
             document.getElementById('modalList').innerHTML = html;
             document.getElementById('srvModal').style.display = 'flex';
         });
 }
 
-function rowTemplate(name, url, dbHost, slow, hung, dbName, dbUser, dbPass, checkInterval) {
+function rowTemplate(name, url, dbHost, slow, hung, dbName, dbUser, dbPass, checkInterval, longQuerySec, longQueryMin) {
     var iv = (checkInterval !== undefined && checkInterval !== null && checkInterval !== '') ? parseInt(checkInterval, 10) : 5;
     if (isNaN(iv)) iv = 5;
+    var lsec = (longQuerySec !== undefined && longQuerySec !== null && longQuerySec !== '') ? parseInt(longQuerySec, 10) : 10;
+    if (isNaN(lsec) || lsec < 1) lsec = 10;
+    var lmin = (longQueryMin !== undefined && longQueryMin !== null && longQueryMin !== '') ? parseInt(longQueryMin, 10) : 3;
+    if (isNaN(lmin) || lmin < 1) lmin = 3;
     return '<div class="srv-edit-row" data-slow="' + (slow || 2000) + '" data-hung="' + (hung || 5000) + '">' +
         '<input type="text" class="e-name" value="' + escapeHtml(name || '') + '" placeholder="svr8">' +
         '<input type="text" class="e-url" value="' + escapeHtml(url || '') + '" placeholder="https://delmo.onlineserp.com/svr8/">' +
@@ -1298,12 +1581,14 @@ function rowTemplate(name, url, dbHost, slow, hung, dbName, dbUser, dbPass, chec
             '<option value="60"' + (iv === 60 ? ' selected' : '') + '>60s</option>' +
             '<option value="0"' + (iv === 0 ? ' selected' : '') + '>Paused</option>' +
         '</select>' +
+        '<input type="number" min="1" max="3600" class="e-longsec" value="' + lsec + '" title="Long query threshold in seconds (default 10)" placeholder="10">' +
+        '<input type="number" min="1" max="500" class="e-longmin" value="' + lmin + '" title="Minimum long queries to mark DB SLOW / send SMS (default 3)" placeholder="3">' +
         '<button class="btn-del" onclick="this.parentNode.remove()">X</button>' +
     '</div>';
 }
 
 function addServerRow() {
-    document.getElementById('modalList').insertAdjacentHTML('beforeend', rowTemplate('', '', '', 2000, 5000, '', '', '', 5));
+    document.getElementById('modalList').insertAdjacentHTML('beforeend', rowTemplate('', '', '', 2000, 5000, '', '', '', 5, 10, 3));
 }
 
 function closeModal() {
@@ -1322,6 +1607,10 @@ function saveServers() {
         var dbPass = rows[i].querySelector('.e-dbpass').value;
         var rawIv = rows[i].querySelector('.e-interval').value;
         var checkInterval = rawIv === '0' ? 0 : (parseInt(rawIv, 10) || 5);
+        var longSec = parseInt(rows[i].querySelector('.e-longsec').value, 10);
+        if (isNaN(longSec) || longSec < 1) longSec = 10;
+        var longMin = parseInt(rows[i].querySelector('.e-longmin').value, 10);
+        if (isNaN(longMin) || longMin < 1) longMin = 3;
         var slow = parseInt(rows[i].getAttribute('data-slow'), 10) || 2000;
         var hung = parseInt(rows[i].getAttribute('data-hung'), 10) || 5000;
         if (name && url) {
@@ -1333,6 +1622,8 @@ function saveServers() {
                 db_user: dbUser,
                 db_pass: dbPass,
                 check_interval: checkInterval,
+                long_query_sec: longSec,
+                long_query_min: longMin,
                 slow_ms: slow,
                 hung_ms: hung
             });
@@ -1364,6 +1655,26 @@ function openSmsModal() {
             if (list.length === 0) {
                 html += smsRowTemplate('', '', 'all');
             }
+            var sa = data.sms_alerts || {};
+            var at = data.alert_tones || {};
+            var toneOptsHtml = document.getElementById('toneSelect') ? document.getElementById('toneSelect').innerHTML : '';
+            var tIds = [
+                ['toneSmsWebDown', at.web_down || selectedTone],
+                ['toneSmsDbDown', at.db_down || selectedTone],
+                ['toneSmsDbBlocked', at.db_blocked || selectedTone],
+                ['toneSmsDbLong', at.db_long || selectedTone]
+            ];
+            for (var ti = 0; ti < tIds.length; ti++) {
+                var selEl = document.getElementById(tIds[ti][0]);
+                if (selEl) {
+                    if (toneOptsHtml) selEl.innerHTML = toneOptsHtml;
+                    selEl.value = tIds[ti][1];
+                }
+            }
+            document.getElementById('chkSmsWebDown').checked = (sa.web_down !== false);
+            document.getElementById('chkSmsDbDown').checked = (sa.db_down !== false);
+            document.getElementById('chkSmsDbBlocked').checked = (sa.db_blocked !== false);
+            document.getElementById('chkSmsDbLong').checked = (sa.db_long !== false);
             document.getElementById('smsModalList').innerHTML = html;
             document.getElementById('smsModal').style.display = 'flex';
         });
@@ -1402,15 +1713,30 @@ function saveSmsNumbers() {
             payload.push({ name: name, number: number, role: role });
         }
     }
+    var smsAlerts = {
+        web_down: !!document.getElementById('chkSmsWebDown').checked,
+        db_down: !!document.getElementById('chkSmsDbDown').checked,
+        db_blocked: !!document.getElementById('chkSmsDbBlocked').checked,
+        db_long: !!document.getElementById('chkSmsDbLong').checked
+    };
+    var alertTones = {
+        web_down: document.getElementById('toneSmsWebDown').value || selectedTone,
+        db_down: document.getElementById('toneSmsDbDown').value || selectedTone,
+        db_blocked: document.getElementById('toneSmsDbBlocked').value || selectedTone,
+        db_long: document.getElementById('toneSmsDbLong').value || selectedTone
+    };
     fetch('monitor_api.php?action=save_sms_numbers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ numbers: payload, security_code: lastVerifiedCode })
+        body: JSON.stringify({ numbers: payload, sms_alerts: smsAlerts, alert_tones: alertTones, security_code: lastVerifiedCode })
     })
     .then(function(r) { return r.json(); })
     .then(function(res) {
         if (res.ok) {
+            appSmsAlerts = smsAlerts;
+            appAlertTones = alertTones;
             closeSmsModal();
+            runCheck();
         }
     });
 }
@@ -1498,6 +1824,84 @@ function submitSecurityCode() {
         } catch (e) {}
     }
 
+    var silentAudioStarted = false;
+    var streamUpgraded = false;
+    function startSilentAudioKeepAlive() {
+        if (silentAudioStarted) return;
+        try {
+            var ctx = getAudioCtx();
+            if (!ctx) return;
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(100, ctx.currentTime);
+            gain.gain.setValueAtTime(0.00001, ctx.currentTime);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            silentAudioStarted = true;
+        } catch (e) {}
+    }
+
+    function upgradeVideoToLiveStream() {
+        if (streamUpgraded || !wakeVideo) return;
+        try {
+            var ctx = getAudioCtx();
+            var cvs = document.createElement('canvas');
+            cvs.width = 64;
+            cvs.height = 64;
+            var c2d = cvs.getContext('2d');
+            if (!ctx || !c2d || typeof cvs.captureStream !== 'function' || typeof ctx.createMediaStreamDestination !== 'function' || typeof MediaStream === 'undefined') {
+                if (wakeStarted) setAwakeLabel('ON (MP4)', '#4ade80');
+                return;
+            }
+            var tick = 0;
+            var drawFrame = function() {
+                tick = (tick + 1) % 2;
+                c2d.fillStyle = tick === 0 ? '#0f172a' : '#10182b';
+                c2d.fillRect(0, 0, 64, 64);
+            };
+            drawFrame();
+            setInterval(drawFrame, 1000);
+
+            var vStream = cvs.captureStream(1);
+            var dest = ctx.createMediaStreamDestination();
+            var sOsc = ctx.createOscillator();
+            var sGain = ctx.createGain();
+            sOsc.type = 'sine';
+            sOsc.frequency.setValueAtTime(120, ctx.currentTime);
+            sGain.gain.setValueAtTime(0.00001, ctx.currentTime);
+            sOsc.connect(sGain);
+            sGain.connect(dest);
+            sOsc.start();
+
+            var tracks = vStream.getVideoTracks().concat(dest.stream.getAudioTracks());
+            var combined = new MediaStream(tracks);
+            wakeVideo.srcObject = combined;
+            wakeVideo.muted = false;
+            wakeVideo.removeAttribute('muted');
+            wakeVideo.volume = 0.01;
+            wakeVideo.style.opacity = '0.9';
+            var p = wakeVideo.play();
+            if (p && typeof p.then === 'function') {
+                p.then(function() {
+                    streamUpgraded = true;
+                    wakeStarted = true;
+                    setAwakeLabel('ON (Live)', '#4ade80');
+                }).catch(function() {
+                    wakeVideo.muted = true;
+                    wakeVideo.srcObject = null;
+                    wakeVideo.src = 'keepawake.mp4';
+                    wakeVideo.play().catch(function(){});
+                });
+            } else {
+                streamUpgraded = true;
+                wakeStarted = true;
+                setAwakeLabel('ON (Live)', '#4ade80');
+            }
+        } catch (e) {}
+    }
+
     function startHiddenVideo() {
         try {
             if (!wakeVideo) {
@@ -1511,12 +1915,15 @@ function submitSecurityCode() {
                 wakeVideo.setAttribute('webkit-playsinline', '');
                 wakeVideo.setAttribute('muted', '');
                 wakeVideo.setAttribute('loop', '');
-                wakeVideo.style.cssText = 'position:fixed;bottom:2px;right:2px;width:16px;height:16px;opacity:0.15;pointer-events:none;z-index:1;';
+                wakeVideo.style.cssText = 'position:fixed;bottom:2px;right:2px;width:32px;height:32px;opacity:0.25;pointer-events:none;z-index:1;';
                 document.body.appendChild(wakeVideo);
 
                 setInterval(function() {
                     if (wakeStarted && wakeVideo && wakeVideo.paused) {
                         wakeVideo.play().catch(function(){});
+                    }
+                    if (document.visibilityState === 'visible' && !wakeLockObj) {
+                        requestScreenWakeLock();
                     }
                 }, 15000);
             }
@@ -1524,23 +1931,30 @@ function submitSecurityCode() {
             if (p && typeof p.then === 'function') {
                 p.then(function() {
                     wakeStarted = true;
-                    setAwakeLabel('ON (MP4)', '#4ade80');
+                    if (!streamUpgraded) {
+                        var isSecure = window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+                        setAwakeLabel(isSecure ? 'ON (MP4)' : 'Click Once (Keep On)', isSecure ? '#4ade80' : '#facc15');
+                    }
                 }).catch(function() {
                     setAwakeLabel('Press OK / Click', '#facc15');
                 });
             } else {
                 wakeStarted = true;
-                setAwakeLabel('ON (MP4)', '#4ade80');
+                if (!streamUpgraded) setAwakeLabel('ON (MP4)', '#4ade80');
             }
         } catch (e) {
             setAwakeLabel('WakeLock Only', '#94a3b8');
         }
     }
 
-    function activateAll() {
+    function activateAll(ev) {
         requestScreenWakeLock();
+        startSilentAudioKeepAlive();
         if (!wakeStarted) {
             startHiddenVideo();
+        }
+        if (ev && !streamUpgraded) {
+            upgradeVideoToLiveStream();
         }
     }
 
@@ -1561,41 +1975,35 @@ function submitSecurityCode() {
 function fitTvGrid() {
     var grid = document.getElementById('serverGrid');
     if (!grid) return;
+    grid.style.zoom = '';
     if (!document.body.classList.contains('tv-fullscreen')) {
         grid.style.gridTemplateColumns = '';
         grid.style.gridTemplateRows = '';
-        grid.style.zoom = '';
         return;
     }
     var cards = grid.querySelectorAll('.srv-card');
     var n = cards.length;
     if (n === 0) return;
 
-    grid.style.zoom = '';
     var netBar = document.getElementById('netBar');
     var netH = netBar ? (netBar.offsetHeight + 10) : 48;
     var availW = Math.max(320, window.innerWidth - 28);
     var availH = Math.max(240, window.innerHeight - netH - 20);
 
     var bestCols = 1;
-    var bestScale = 0;
-    var cardMinW = 290;
-    var cardMinH = 385;
-
+    var bestScore = -1;
     for (var c = 1; c <= n; c++) {
         var r = Math.ceil(n / c);
         var cellW = (availW - (c - 1) * 10) / c;
         var cellH = (availH - (r - 1) * 10) / r;
-        var sc = Math.min(cellW / cardMinW, cellH / cardMinH);
-        if (sc > bestScale) {
-            bestScale = sc;
+        var ratio = Math.min(cellW / 240, cellH / 260);
+        if (ratio > bestScore) {
+            bestScore = ratio;
             bestCols = c;
         }
     }
 
     var rows = Math.ceil(n / bestCols);
-    var z = Math.min(1, Math.max(0.45, bestScale));
-    grid.style.zoom = z < 0.99 ? z.toFixed(3) : '';
     grid.style.gridTemplateColumns = 'repeat(' + bestCols + ', minmax(0, 1fr))';
     grid.style.gridTemplateRows = 'repeat(' + rows + ', minmax(0, 1fr))';
 }

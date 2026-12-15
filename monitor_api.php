@@ -1,7 +1,7 @@
 <?php
 @ini_set('display_errors', '0');
 error_reporting(0);
-@set_time_limit(120);
+@set_time_limit(php_sapi_name() === 'cli' ? 60 : 35);
 if (php_sapi_name() !== 'cli' && !headers_sent()) {
     header('Content-Type: application/json');
 }
@@ -27,7 +27,17 @@ function loadServers($file) {
 }
 
 function loadMonitorSettings($file) {
-    $defaults = array('alarm_tone' => 'keek');
+    $defaults = array(
+        'alarm_tone' => 'keek',
+        'sms_web_down' => true,
+        'sms_db_down' => true,
+        'sms_db_blocked' => true,
+        'sms_db_long' => true,
+        'tone_web_down' => 'keek',
+        'tone_db_down' => 'keek',
+        'tone_db_blocked' => 'keek',
+        'tone_db_long' => 'keek'
+    );
     if (!file_exists($file)) {
         return $defaults;
     }
@@ -37,7 +47,20 @@ function loadMonitorSettings($file) {
     }
     $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer', 'voice_female', 'voice_uk_girl', 'voice_soft_slow');
     $tone = isset($data['alarm_tone']) && in_array($data['alarm_tone'], $allowed, true) ? $data['alarm_tone'] : 'keek';
-    return array('alarm_tone' => $tone);
+    $pickTone = function($k) use ($data, $allowed, $tone) {
+        return isset($data[$k]) && in_array($data[$k], $allowed, true) ? $data[$k] : $tone;
+    };
+    return array(
+        'alarm_tone' => $tone,
+        'sms_web_down' => array_key_exists('sms_web_down', $data) ? !empty($data['sms_web_down']) : true,
+        'sms_db_down' => array_key_exists('sms_db_down', $data) ? !empty($data['sms_db_down']) : true,
+        'sms_db_blocked' => array_key_exists('sms_db_blocked', $data) ? !empty($data['sms_db_blocked']) : true,
+        'sms_db_long' => array_key_exists('sms_db_long', $data) ? !empty($data['sms_db_long']) : true,
+        'tone_web_down' => $pickTone('tone_web_down'),
+        'tone_db_down' => $pickTone('tone_db_down'),
+        'tone_db_blocked' => $pickTone('tone_db_blocked'),
+        'tone_db_long' => $pickTone('tone_db_long')
+    );
 }
 
 function verifySecurityCode($hash, $given) {
@@ -161,12 +184,13 @@ if ($action === 'get_settings') {
 if ($action === 'save_settings') {
     $raw = file_get_contents('php://input');
     $input = json_decode($raw, true);
+    $cur = loadMonitorSettings($settings_file);
     $allowed = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer', 'voice_female', 'voice_uk_girl', 'voice_soft_slow');
     $tone = is_array($input) && isset($input['alarm_tone']) && in_array($input['alarm_tone'], $allowed, true)
         ? $input['alarm_tone']
-        : 'keek';
-    $saved = array('alarm_tone' => $tone);
-    file_put_contents($settings_file, json_encode($saved, JSON_PRETTY_PRINT));
+        : $cur['alarm_tone'];
+    $cur['alarm_tone'] = $tone;
+    file_put_contents($settings_file, json_encode($cur, JSON_PRETTY_PRINT));
     echo json_encode(array('ok' => true, 'alarm_tone' => $tone));
     exit;
 }
@@ -190,7 +214,22 @@ if ($action === 'get_servers') {
 }
 
 if ($action === 'get_sms_numbers') {
-    echo json_encode(array('numbers' => loadSmsNumbers($sms_numbers_file, $sms_mobiles)));
+    $st = loadMonitorSettings($settings_file);
+    echo json_encode(array(
+        'numbers' => loadSmsNumbers($sms_numbers_file, $sms_mobiles),
+        'sms_alerts' => array(
+            'web_down' => $st['sms_web_down'],
+            'db_down' => $st['sms_db_down'],
+            'db_blocked' => $st['sms_db_blocked'],
+            'db_long' => $st['sms_db_long']
+        ),
+        'alert_tones' => array(
+            'web_down' => $st['tone_web_down'],
+            'db_down' => $st['tone_db_down'],
+            'db_blocked' => $st['tone_db_blocked'],
+            'db_long' => $st['tone_db_long']
+        )
+    ));
     exit;
 }
 
@@ -228,7 +267,44 @@ if ($action === 'save_sms_numbers') {
     }
 
     file_put_contents($sms_numbers_file, json_encode($clean, JSON_PRETTY_PRINT));
-    echo json_encode(array('ok' => true, 'numbers' => $clean));
+    $curSt = loadMonitorSettings($settings_file);
+    $settingsChanged = false;
+    if (isset($input['sms_alerts']) && is_array($input['sms_alerts'])) {
+        $sa = $input['sms_alerts'];
+        $curSt['sms_web_down'] = array_key_exists('web_down', $sa) ? !empty($sa['web_down']) : $curSt['sms_web_down'];
+        $curSt['sms_db_down'] = array_key_exists('db_down', $sa) ? !empty($sa['db_down']) : $curSt['sms_db_down'];
+        $curSt['sms_db_blocked'] = array_key_exists('db_blocked', $sa) ? !empty($sa['db_blocked']) : $curSt['sms_db_blocked'];
+        $curSt['sms_db_long'] = array_key_exists('db_long', $sa) ? !empty($sa['db_long']) : $curSt['sms_db_long'];
+        $settingsChanged = true;
+    }
+    if (isset($input['alert_tones']) && is_array($input['alert_tones'])) {
+        $at = $input['alert_tones'];
+        $allowedT = array('keek', 'fast', 'ultra_slow', 'rapid', 'double_sharp', 'red_buzzer', 'voice_female', 'voice_uk_girl', 'voice_soft_slow');
+        if (isset($at['web_down']) && in_array($at['web_down'], $allowedT, true)) $curSt['tone_web_down'] = $at['web_down'];
+        if (isset($at['db_down']) && in_array($at['db_down'], $allowedT, true)) $curSt['tone_db_down'] = $at['db_down'];
+        if (isset($at['db_blocked']) && in_array($at['db_blocked'], $allowedT, true)) $curSt['tone_db_blocked'] = $at['db_blocked'];
+        if (isset($at['db_long']) && in_array($at['db_long'], $allowedT, true)) $curSt['tone_db_long'] = $at['db_long'];
+        $settingsChanged = true;
+    }
+    if ($settingsChanged) {
+        file_put_contents($settings_file, json_encode($curSt, JSON_PRETTY_PRINT));
+    }
+    echo json_encode(array(
+        'ok' => true,
+        'numbers' => $clean,
+        'sms_alerts' => array(
+            'web_down' => $curSt['sms_web_down'],
+            'db_down' => $curSt['sms_db_down'],
+            'db_blocked' => $curSt['sms_db_blocked'],
+            'db_long' => $curSt['sms_db_long']
+        ),
+        'alert_tones' => array(
+            'web_down' => $curSt['tone_web_down'],
+            'db_down' => $curSt['tone_db_down'],
+            'db_blocked' => $curSt['tone_db_blocked'],
+            'db_long' => $curSt['tone_db_long']
+        )
+    ));
     exit;
 }
 
@@ -259,6 +335,8 @@ if ($action === 'save_servers') {
             'slow_ms' => isset($srv['slow_ms']) && (int)$srv['slow_ms'] > 0 ? (int)$srv['slow_ms'] : 2000,
             'hung_ms' => isset($srv['hung_ms']) && (int)$srv['hung_ms'] > 0 ? (int)$srv['hung_ms'] : 5000,
             'check_interval' => isset($srv['check_interval']) ? ((int)$srv['check_interval'] === 0 ? 0 : ((int)$srv['check_interval'] > 0 ? (int)$srv['check_interval'] : 5)) : 5,
+            'long_query_sec' => isset($srv['long_query_sec']) && (int)$srv['long_query_sec'] >= 1 ? (int)$srv['long_query_sec'] : 10,
+            'long_query_min' => isset($srv['long_query_min']) && (int)$srv['long_query_min'] >= 1 ? (int)$srv['long_query_min'] : 3,
             'db_host' => trim(isset($srv['db_host']) ? $srv['db_host'] : ''),
             'db_name' => trim(isset($srv['db_name']) ? $srv['db_name'] : ''),
             'db_user' => trim(isset($srv['db_user']) ? $srv['db_user'] : ''),
@@ -572,40 +650,79 @@ foreach ($servers as $idx => $srv) {
                 $reason = $web_down ? ('Web Server Down + DB Down (' . $db_host . ')') : ('DB Down (' . $db_host . ')');
                 $db_info = array('db_ok' => false, 'db_name' => $db_host);
             } else {
+                $long_sec = isset($srv['long_query_sec']) && (int)$srv['long_query_sec'] >= 1 ? (int)$srv['long_query_sec'] : 10;
+                $long_min = isset($srv['long_query_min']) && (int)$srv['long_query_min'] >= 1 ? (int)$srv['long_query_min'] : 3;
+                $long_ms_thresh = $long_sec * 1000;
                 $blocked_cnt = 0;
                 $long_cnt = 0;
+                $max_db_long = 0;
+                $blocked_parts = array();
+                $long_parts = array();
                 $q_sql = "SELECT
-                    ISNULL(SUM(CASE WHEN blocking_session_id > 0 THEN 1 ELSE 0 END), 0) AS blocked_cnt,
-                    ISNULL(SUM(CASE WHEN total_elapsed_time > 10000 AND session_id <> @@SPID THEN 1 ELSE 0 END), 0) AS long_cnt
-                    FROM sys.dm_exec_requests WHERE session_id > 50";
+                    ISNULL(DB_NAME(r.database_id), '') AS db_nm,
+                    ISNULL(SUM(CASE WHEN r.blocking_session_id > 0 THEN 1 ELSE 0 END), 0) AS blocked_cnt,
+                    ISNULL(SUM(CASE WHEN r.total_elapsed_time > " . $long_ms_thresh . " THEN 1 ELSE 0 END), 0) AS long_cnt
+                    FROM sys.dm_exec_requests r
+                    INNER JOIN sys.dm_exec_sessions s ON r.session_id = s.session_id
+                    WHERE r.session_id > 50
+                      AND r.session_id <> @@SPID
+                      AND s.is_user_process = 1
+                      AND r.command NOT IN ('WAITFOR', 'AWAITING COMMAND', 'BACKUP DATABASE', 'BACKUP LOG', 'RESTORE DATABASE')
+                      AND ISNULL(r.wait_type, '') NOT LIKE 'BROKER%'
+                      AND ISNULL(r.wait_type, '') NOT IN ('WAITFOR', 'SP_SERVER_DIAGNOSTICS_SLEEP', 'XE_TIMER_EVENT', 'TRACEWRITE', 'FT_IFTS_SCHEDULER_IDLE_WAIT', 'QDS_ASYNC_QUEUE', 'CLR_AUTO_EVENT', 'HADR_WORK_QUEUE', 'DIRTY_PAGE_POLL', 'REQUEST_FOR_DEADLOCK_SEARCH')
+                    GROUP BY DB_NAME(r.database_id)";
                 $q_res = @sqlsrv_query($d_conn, $q_sql, array(), array('QueryTimeout' => 3));
                 if ($q_res !== false) {
-                    $q_row = sqlsrv_fetch_array($q_res, SQLSRV_FETCH_ASSOC);
-                    if (is_array($q_row)) {
-                        $blocked_cnt = (int)$q_row['blocked_cnt'];
-                        $long_cnt = (int)$q_row['long_cnt'];
+                    while ($q_row = sqlsrv_fetch_array($q_res, SQLSRV_FETCH_ASSOC)) {
+                        if (!is_array($q_row)) {
+                            continue;
+                        }
+                        $r_db = isset($q_row['db_nm']) ? trim((string)$q_row['db_nm']) : '';
+                        $r_blk = (int)$q_row['blocked_cnt'];
+                        $r_lng = (int)$q_row['long_cnt'];
+                        if ($r_blk > 0) {
+                            $blocked_cnt += $r_blk;
+                            if ($r_db !== '') {
+                                $blocked_parts[] = $r_db . ': ' . $r_blk;
+                            }
+                        }
+                        if ($r_lng > 0) {
+                            $long_cnt += $r_lng;
+                            if ($r_lng > $max_db_long) {
+                                $max_db_long = $r_lng;
+                            }
+                            if ($r_db !== '') {
+                                $long_parts[] = $r_db . ': ' . $r_lng;
+                            }
+                        }
                     }
                     sqlsrv_free_stmt($q_res);
                 } else {
                     @sqlsrv_query($d_conn, 'SELECT 1', array(), array('QueryTimeout' => 3));
                 }
+                $blocked_db = implode(', ', $blocked_parts);
+                $long_db = implode(', ', $long_parts);
 
                 $db_info = array(
                     'db_ok' => true,
                     'db_name' => $db_host,
                     'blocked' => $blocked_cnt,
-                    'long_queries' => $long_cnt
+                    'long_queries' => $long_cnt,
+                    'max_db_long' => $max_db_long,
+                    'long_sec' => $long_sec,
+                    'long_min' => $long_min,
+                    'blocked_db' => $blocked_db,
+                    'long_db' => $long_db
                 );
                 if (!$web_down) {
                     if ($blocked_cnt > 0) {
                         $status = 'hung';
-                        $reason = 'DB Blocked queries: ' . $blocked_cnt;
-                    } else if ($long_cnt >= 3) {
-                        $status = 'hung';
-                        $reason = 'DB Long queries (>10s): ' . $long_cnt;
-                    } else if ($long_cnt > 0 && $status === 'online') {
-                        $status = 'slow';
-                        $reason = 'DB Slow query (' . $long_cnt . ' running >10s)';
+                        $reason = 'DB Blocked: ' . ($blocked_db !== '' ? $blocked_db : $blocked_cnt);
+                    } else if ($max_db_long >= $long_min) {
+                        if ($status === 'online') {
+                            $status = 'slow';
+                        }
+                        $reason = 'DB Long (>' . $long_sec . 's): ' . ($long_db !== '' ? $long_db : $long_cnt);
                     }
                 }
                 @sqlsrv_close($d_conn);
@@ -676,34 +793,46 @@ foreach ($results as $idx => $r) {
     $query_alerted = !empty($prev['query_alerted']);
     $query_type = isset($prev['query_type']) ? (string)$prev['query_type'] : '';
     $query_since = isset($prev['query_since']) ? (int)$prev['query_since'] : 0;
+    $query_db = isset($prev['query_db']) ? (string)$prev['query_db'] : '';
     $results[$idx]['last_checked'] = $checked_at;
     $results[$idx]['just_checked'] = false;
 
     $db_blocked = (isset($r['db_info']['blocked']) ? (int)$r['db_info']['blocked'] : 0);
     $db_long = (isset($r['db_info']['long_queries']) ? (int)$r['db_info']['long_queries'] : 0);
-    $has_query_issue = (!empty($r['db_info']['db_ok']) && ($db_blocked > 0 || $db_long > 0));
+    $max_db_long_q = isset($r['db_info']['max_db_long']) ? (int)$r['db_info']['max_db_long'] : $db_long;
+    $long_min_q = (isset($r['db_info']['long_min']) && (int)$r['db_info']['long_min'] >= 1) ? (int)$r['db_info']['long_min'] : 3;
+    $has_long_issue = ($max_db_long_q >= $long_min_q);
+    $cur_blocked_db = isset($r['db_info']['blocked_db']) ? trim((string)$r['db_info']['blocked_db']) : '';
+    $cur_long_db = isset($r['db_info']['long_db']) ? trim((string)$r['db_info']['long_db']) : '';
+    $has_query_issue = (!empty($r['db_info']['db_ok']) && ($db_blocked > 0 || $has_long_issue));
     $srv_name_q = strtoupper(trim($r['name']));
     $db_ip_q = !empty($r['db_info']['db_name']) ? trim($r['db_info']['db_name']) : (string)parse_url($r['url'], PHP_URL_HOST);
-    $db_tag_q = ($db_ip_q !== '') ? (' (' . $db_ip_q . ')') : '';
     if ($has_query_issue) {
         $query_count++;
         if ($query_since === 0) {
             $query_since = $now_ts;
         }
-        $cur_q_type = ($db_blocked > 0 && $db_long > 0) ? 'both' : ($db_blocked > 0 ? 'blocked' : 'long');
+        $cur_db_name = ($db_blocked > 0 && $cur_blocked_db !== '') ? $cur_blocked_db : $cur_long_db;
+        if ($cur_db_name !== '') {
+            $query_db = $cur_db_name;
+        }
+        $db_tag_q = ($db_ip_q !== '') ? (' (' . $db_ip_q . ($query_db !== '' ? ' - ' . $query_db : '') . ')') : ($query_db !== '' ? (' (' . $query_db . ')') : '');
+        $cur_q_type = ($db_blocked > 0 && $has_long_issue) ? 'both' : ($db_blocked > 0 ? 'blocked' : 'long');
         if ($query_type === '') {
             $query_type = $cur_q_type;
         } else if ($query_type !== $cur_q_type) {
             $query_type = 'both';
         }
-        if (!$query_alerted && $query_count >= $query_required_count && !empty($query_sms_targets)) {
+        $send_blocked = $db_blocked > 0 && !empty($app_settings['sms_db_blocked']);
+        $send_long = $has_long_issue && !empty($app_settings['sms_db_long']);
+        if (!$query_alerted && $query_count >= $query_required_count && !empty($query_sms_targets) && ($send_blocked || $send_long)) {
             $since_hm = date('H:i', $query_since);
-            if ($db_blocked > 0 && $db_long > 0) {
+            if ($send_blocked && $send_long) {
                 $q_msg = $srv_name_q . ' DB Issue' . $db_tag_q . ' - '
                     . $db_blocked . ' blocked & '
                     . $db_long . ' long ' . ($db_long === 1 ? 'query' : 'queries')
                     . ' running since ' . $since_hm;
-            } else if ($db_blocked > 0) {
+            } else if ($send_blocked) {
                 $q_msg = $srv_name_q . ' DB Blocked' . $db_tag_q . ' - '
                     . $db_blocked . ' blocked ' . ($db_blocked === 1 ? 'query' : 'queries')
                     . ' running since ' . $since_hm;
@@ -726,6 +855,7 @@ foreach ($results as $idx => $r) {
     } else {
         if ($query_alerted && !empty($query_sms_targets)) {
             $now_hm = date('H:i', $now_ts);
+            $db_tag_q = ($db_ip_q !== '') ? (' (' . $db_ip_q . ($query_db !== '' ? ' - ' . $query_db : '') . ')') : ($query_db !== '' ? (' (' . $query_db . ')') : '');
             $recovered_desc = ($query_type === 'blocked')
                 ? 'No blocked queries now'
                 : (($query_type === 'long') ? 'No long queries now' : 'No blocked/long queries now');
@@ -736,6 +866,7 @@ foreach ($results as $idx => $r) {
         $query_alerted = false;
         $query_type = '';
         $query_since = 0;
+        $query_db = '';
     }
 
     if ($r['status'] === 'down' && strpos($r['reason'], 'DB Check Error:') !== 0) {
@@ -748,7 +879,8 @@ foreach ($results as $idx => $r) {
             $down_count++;
         }
         $srv_label = (strtolower($r['name']) === 'serp') ? '' : (' ' . $r['name']);
-        if (!$alerted && $down_count >= $down_required_count && !empty($down_sms_targets)) {
+        $down_sms_allowed = $is_db_down ? !empty($app_settings['sms_db_down']) : !empty($app_settings['sms_web_down']);
+        if (!$alerted && $down_count >= $down_required_count && !empty($down_sms_targets) && $down_sms_allowed) {
             $clean_reason = str_replace(array('https://', 'http://', '|'), '', $r['reason']);
             $prefix = $is_db_down ? 'SERP SERVER DATABASE DOWN' : 'SERP SERVER DOWN';
             $msg_text = $prefix . $srv_label . ' at ' . $checked_at . ' - ' . $clean_reason;
@@ -770,6 +902,7 @@ foreach ($results as $idx => $r) {
             'query_alerted' => $query_alerted,
             'query_type' => $query_type,
             'query_since' => $query_since,
+            'query_db' => $query_db,
             'last_check_ts' => $now_ts,
             'last_result' => $results[$idx]
         );
@@ -792,6 +925,7 @@ foreach ($results as $idx => $r) {
                 'query_alerted' => $query_alerted,
                 'query_type' => $query_type,
                 'query_since' => $query_since,
+                'query_db' => $query_db,
                 'last_check_ts' => $now_ts,
                 'last_result' => $results[$idx]
             );
@@ -800,6 +934,7 @@ foreach ($results as $idx => $r) {
             $sms_state[$srv_key]['query_alerted'] = $query_alerted;
             $sms_state[$srv_key]['query_type'] = $query_type;
             $sms_state[$srv_key]['query_since'] = $query_since;
+            $sms_state[$srv_key]['query_db'] = $query_db;
             $sms_state[$srv_key]['last_check_ts'] = $now_ts;
             $sms_state[$srv_key]['last_result'] = $results[$idx];
         }
@@ -840,6 +975,18 @@ echo safeJsonEncode(array(
     'worker_running' => isWorkerRunning(),
     'sms_ip' => $sms_ip,
     'alarm_tone' => $app_settings['alarm_tone'],
+    'sms_alerts' => array(
+        'web_down' => $app_settings['sms_web_down'],
+        'db_down' => $app_settings['sms_db_down'],
+        'db_blocked' => $app_settings['sms_db_blocked'],
+        'db_long' => $app_settings['sms_db_long']
+    ),
+    'alert_tones' => array(
+        'web_down' => $app_settings['tone_web_down'],
+        'db_down' => $app_settings['tone_db_down'],
+        'db_blocked' => $app_settings['tone_db_blocked'],
+        'db_long' => $app_settings['tone_db_long']
+    ),
     'my_network' => array(
         'status' => $net_status,
         'ms' => $net_ms,
