@@ -404,37 +404,75 @@ if ($lock_fp) {
     @flock($lock_fp, LOCK_EX);
 }
 
-$net_ch = curl_init();
-curl_setopt($net_ch, CURLOPT_URL, 'https://www.google.com/generate_204');
-curl_setopt($net_ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($net_ch, CURLOPT_CONNECTTIMEOUT, 3);
-curl_setopt($net_ch, CURLOPT_TIMEOUT, 5);
-curl_setopt($net_ch, CURLOPT_SSL_VERIFYPEER, false);
-curl_setopt($net_ch, CURLOPT_SSL_VERIFYHOST, false);
-curl_setopt($net_ch, CURLOPT_FRESH_CONNECT, true);
-curl_exec($net_ch);
-$net_errno = curl_errno($net_ch);
-$net_info = curl_getinfo($net_ch);
-$net_code = (int)$net_info['http_code'];
-$net_ms = (int)round($net_info['total_time'] * 1000);
-curl_close($net_ch);
+function checkInternetConnectivity() {
+    $urls = array(
+        'https://www.google.com/generate_204',
+        'https://1.1.1.1/'
+    );
+    $best_ms = null;
+    $any_ok = false;
 
-$net_status = 'online';
-$net_msg = 'Good (' . $net_ms . ' ms)';
-if ($net_errno !== 0 || $net_code === 0) {
-    $net_status = 'down';
-    $net_msg = 'No Internet / Disconnected';
-} else if ($net_ms >= 2500) {
-    $net_status = 'hung';
-    $net_msg = 'Very Weak / Unstable (' . $net_ms . ' ms)';
-} else if ($net_ms >= 1000) {
-    $net_status = 'slow';
-    $net_msg = 'Weak / Slow (' . $net_ms . ' ms)';
+    for ($attempt = 0; $attempt < 2 && (!$any_ok || $best_ms >= 1000); $attempt++) {
+        $nmh = curl_multi_init();
+        $nchs = array();
+        foreach ($urls as $u) {
+            $ch = curl_init();
+            curl_setopt($ch, CURLOPT_URL, $u);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_NOBODY, true);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            curl_setopt($ch, CURLOPT_FRESH_CONNECT, true);
+            curl_multi_add_handle($nmh, $ch);
+            $nchs[] = $ch;
+        }
+        $nrun = null;
+        do {
+            $mrc = curl_multi_exec($nmh, $nrun);
+            if ($nrun > 0) {
+                curl_multi_select($nmh, 0.2);
+            }
+        } while ($nrun > 0 && $mrc === CURLM_OK);
+
+        foreach ($nchs as $ch) {
+            $errno = curl_errno($ch);
+            $info = curl_getinfo($ch);
+            $code = (int)$info['http_code'];
+            $ms = (int)round($info['total_time'] * 1000);
+            if ($errno === 0 && $code > 0) {
+                $any_ok = true;
+                if ($best_ms === null || $ms < $best_ms) {
+                    $best_ms = $ms;
+                }
+            }
+            curl_multi_remove_handle($nmh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($nmh);
+    }
+
+    if (!$any_ok) {
+        return array('status' => 'down', 'ms' => 0, 'message' => 'No Internet / Disconnected', 'skip' => true);
+    }
+    if ($best_ms >= 2500) {
+        return array('status' => 'hung', 'ms' => $best_ms, 'message' => 'Very Weak / Unstable (' . $best_ms . ' ms)', 'skip' => true);
+    }
+    if ($best_ms >= 1000) {
+        return array('status' => 'slow', 'ms' => $best_ms, 'message' => 'Weak / Slow (' . $best_ms . ' ms)', 'skip' => true);
+    }
+    return array('status' => 'online', 'ms' => $best_ms, 'message' => 'Good (' . $best_ms . ' ms)', 'skip' => false);
 }
+
+$net_res = checkInternetConnectivity();
+$net_status = $net_res['status'];
+$net_ms = $net_res['ms'];
+$net_msg = $net_res['message'];
 
 $force_check = isset($_GET['force']) && $_GET['force'] === '1';
 
-if ($net_status !== 'online') {
+if (!empty($net_res['skip'])) {
     echo json_encode(array(
         'checked_at' => date('Y-m-d H:i:s'),
         'skipped_servers' => true,
