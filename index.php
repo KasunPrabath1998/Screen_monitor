@@ -17,6 +17,10 @@ date_default_timezone_set('Asia/Colombo');
         padding: 18px;
         min-height: 100vh;
     }
+    .topbar, .summary-grid, .net-bar, .server-grid, .log-panel {
+        position: relative;
+        z-index: 1;
+    }
     .topbar {
         display: flex;
         flex-wrap: wrap;
@@ -395,6 +399,27 @@ date_default_timezone_set('Asia/Colombo');
     }
     .tv-exit-btn:hover { opacity: 1; border-color: #38bdf8; }
     body.tv-fullscreen .tv-exit-btn { display: inline-flex; }
+    .topbar, .summary-grid, .net-bar, .server-grid, .log-panel { position: relative; z-index: 1; }
+    #keepAwakeVideo {
+        position: fixed;
+        bottom: 8px;
+        right: 8px;
+        width: 260px;
+        height: 160px;
+        opacity: 0.85;
+        pointer-events: none;
+        z-index: 0;
+        object-fit: fill;
+        background: #0f172a;
+    }
+    body.tv-fullscreen #keepAwakeVideo {
+        top: 0;
+        left: 0;
+        right: auto;
+        bottom: auto;
+        width: 100vw;
+        height: 100vh;
+    }
 </style>
 </head>
 <body>
@@ -1848,8 +1873,8 @@ function submitSecurityCode() {
         try {
             var ctx = getAudioCtx();
             var cvs = document.createElement('canvas');
-            cvs.width = 64;
-            cvs.height = 64;
+            cvs.width = 260;
+            cvs.height = 160;
             var c2d = cvs.getContext('2d');
             if (!ctx || !c2d || typeof cvs.captureStream !== 'function' || typeof ctx.createMediaStreamDestination !== 'function' || typeof MediaStream === 'undefined') {
                 if (wakeStarted) setAwakeLabel('ON (MP4)', '#4ade80');
@@ -1858,19 +1883,21 @@ function submitSecurityCode() {
             var tick = 0;
             var drawFrame = function() {
                 tick = (tick + 1) % 2;
-                c2d.fillStyle = tick === 0 ? '#0f172a' : '#10182b';
-                c2d.fillRect(0, 0, 64, 64);
+                c2d.fillStyle = '#0f172a';
+                c2d.fillRect(0, 0, 260, 160);
+                c2d.fillStyle = tick === 0 ? '#111a2f' : '#131d34';
+                c2d.fillRect(0, 0, 8, 8);
             };
             drawFrame();
-            setInterval(drawFrame, 1000);
+            setInterval(drawFrame, 500);
 
-            var vStream = cvs.captureStream(1);
+            var vStream = cvs.captureStream(10);
             var dest = ctx.createMediaStreamDestination();
             var sOsc = ctx.createOscillator();
             var sGain = ctx.createGain();
             sOsc.type = 'sine';
             sOsc.frequency.setValueAtTime(120, ctx.currentTime);
-            sGain.gain.setValueAtTime(0.00001, ctx.currentTime);
+            sGain.gain.setValueAtTime(0.00005, ctx.currentTime);
             sOsc.connect(sGain);
             sGain.connect(dest);
             sOsc.start();
@@ -1880,8 +1907,7 @@ function submitSecurityCode() {
             wakeVideo.srcObject = combined;
             wakeVideo.muted = false;
             wakeVideo.removeAttribute('muted');
-            wakeVideo.volume = 0.01;
-            wakeVideo.style.opacity = '0.9';
+            wakeVideo.volume = 0.02;
             var p = wakeVideo.play();
             if (p && typeof p.then === 'function') {
                 p.then(function() {
@@ -1906,6 +1932,7 @@ function submitSecurityCode() {
         try {
             if (!wakeVideo) {
                 wakeVideo = document.createElement('video');
+                wakeVideo.id = 'keepAwakeVideo';
                 wakeVideo.src = 'keepawake.mp4';
                 wakeVideo.muted = true;
                 wakeVideo.loop = true;
@@ -1915,7 +1942,6 @@ function submitSecurityCode() {
                 wakeVideo.setAttribute('webkit-playsinline', '');
                 wakeVideo.setAttribute('muted', '');
                 wakeVideo.setAttribute('loop', '');
-                wakeVideo.style.cssText = 'position:fixed;bottom:2px;right:2px;width:32px;height:32px;opacity:0.25;pointer-events:none;z-index:1;';
                 document.body.appendChild(wakeVideo);
 
                 setInterval(function() {
