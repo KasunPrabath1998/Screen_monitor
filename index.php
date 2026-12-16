@@ -448,6 +448,10 @@ date_default_timezone_set('Asia/Colombo');
         <button onclick="requireSecurityCode('SMS Numbers', openSmsModal)">SMS Numbers</button>
         <button onclick="requireSecurityCode('Manage Servers', openModal)">Manage Servers</button>
         <button class="primary" id="checkBtn" onclick="runCheck(true)">Check Now</button>
+        <button id="printReportBtn" onclick="downloadDailyPdfReport()" title="Download Today's Status Report PDF (12:00 AM to Now)" style="display:inline-flex;align-items:center;gap:6px;">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            Print
+        </button>
         <button id="tvFullscreenBtn" onclick="toggleTvFullscreen()" title="TV Fullscreen Mode" style="display:inline-flex;align-items:center;gap:6px;">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
             Full
@@ -2061,6 +2065,364 @@ document.addEventListener('fullscreenchange', function() {
     }
 });
 window.addEventListener('resize', fitTvGrid);
+
+function canvasToPdfBlob(canvas) {
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    var b64 = dataUrl.split(',')[1];
+    var binStr = atob(b64);
+    var imgBytes = new Uint8Array(binStr.length);
+    for (var i = 0; i < binStr.length; i++) {
+        imgBytes[i] = binStr.charCodeAt(i);
+    }
+    var enc = new TextEncoder();
+    var parts = [];
+    var offsets = [0];
+    var byteLen = 0;
+
+    function pushStr(s) {
+        var b = enc.encode(s);
+        parts.push(b);
+        byteLen += b.length;
+    }
+    function pushBytes(b) {
+        parts.push(b);
+        byteLen += b.length;
+    }
+
+    var pageW = 595.28;
+    var pageH = 841.89;
+    var streamContent = 'q ' + pageW.toFixed(2) + ' 0 0 ' + pageH.toFixed(2) + ' 0 0 cm /Im0 Do Q\n';
+
+    pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+    offsets[1] = byteLen;
+    pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    offsets[2] = byteLen;
+    pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+    offsets[3] = byteLen;
+    pushStr('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageW.toFixed(2) + ' ' + pageH.toFixed(2) + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n');
+
+    offsets[4] = byteLen;
+    pushStr('4 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + canvas.width + ' /Height ' + canvas.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + imgBytes.length + ' >>\nstream\n');
+    pushBytes(imgBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    offsets[5] = byteLen;
+    pushStr('5 0 obj\n<< /Length ' + streamContent.length + ' >>\nstream\n' + streamContent + 'endstream\nendobj\n');
+
+    var xrefPos = byteLen;
+    pushStr('xref\n0 6\n0000000000 65535 f \n');
+    for (var o = 1; o <= 5; o++) {
+        var offStr = String(offsets[o]);
+        while (offStr.length < 10) offStr = '0' + offStr;
+        pushStr(offStr + ' 00000 n \n');
+    }
+    pushStr('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF');
+
+    return new Blob(parts, { type: 'application/pdf' });
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+}
+
+async function downloadDailyPdfReport() {
+    var btn = document.getElementById('printReportBtn');
+    var origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Generating...';
+    }
+    try {
+        var res = await fetch('monitor_api.php?action=daily_report&_t=' + Date.now(), { cache: 'no-store' });
+        var data = await res.json();
+        if (!data || !data.ok || !data.history) {
+            throw new Error('Invalid report data');
+        }
+        var hist = data.history;
+        var hours = hist.hours || {};
+        var serversMap = hist.servers || {};
+        var incidents = Array.isArray(hist.incidents) ? hist.incidents : [];
+        var nowHour = typeof data.now_hour === 'number' ? data.now_hour : new Date().getHours();
+
+        var W = 1240, H = 1754;
+        var canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        var ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        // Header Banner
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, 118);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0, 114, W, 4);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 30px Segoe UI, Arial, sans-serif';
+        ctx.fillText('SERP Real-Time Server Monitor — Daily Status Report', 44, 50);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '18px Segoe UI, Arial, sans-serif';
+        var subText = 'Date: ' + data.date + '   |   Period: 12:00 AM - ' + data.now_time + '   |   Check Cycles: ' + (hist.total_checks || 0);
+        ctx.fillText(subText, 44, 84);
+
+        if (hist.started_at && hist.started_at.indexOf('00:0') === -1) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '13px Segoe UI, Arial, sans-serif';
+            ctx.fillText('Note: History tracking started at ' + hist.started_at, 44, 106);
+        }
+
+        // Compute Totals
+        var totOnline = 0, totSlow = 0, totAlert = 0, totCrit = 0, totAll = 0;
+        var srvList = Object.keys(serversMap).map(function(k) { return serversMap[k]; });
+        srvList.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
+        srvList.forEach(function(s) {
+            totOnline += (s.online || 0);
+            totSlow += (s.slow || 0);
+            totAlert += (s.blocked || 0) + (s.long || 0);
+            totCrit += (s.hung || 0) + (s.down || 0);
+            totAll += (s.total || 0);
+        });
+        var uptimePct = totAll > 0 ? ((totOnline / totAll) * 100).toFixed(1) : '0.0';
+
+        // Summary KPI Cards
+        var kpis = [
+            { label: 'SERVER CHECKS', val: String(totAll), color: '#0284c7', bg: '#f0f9ff', border: '#bae6fd' },
+            { label: 'OVERALL UPTIME', val: uptimePct + '%', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
+            { label: 'SLOW / QUERY ALERTS', val: String(totSlow + totAlert), color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+            { label: 'STUCK / DOWN EVENTS', val: String(totCrit), color: '#dc2626', bg: '#fef2f2', border: '#fecaca' }
+        ];
+        var kpiW = 272, kpiGap = 20, kpiY = 140;
+        for (var k = 0; k < kpis.length; k++) {
+            var kx = 44 + k * (kpiW + kpiGap);
+            drawRoundedRect(ctx, kx, kpiY, kpiW, 88, 10, kpis[k].bg, kpis[k].border);
+            ctx.fillStyle = '#475569';
+            ctx.font = 'bold 13px Segoe UI, Arial, sans-serif';
+            ctx.fillText(kpis[k].label, kx + 18, kpiY + 28);
+            ctx.fillStyle = kpis[k].color;
+            ctx.font = 'bold 34px Segoe UI, Arial, sans-serif';
+            ctx.fillText(kpis[k].val, kx + 18, kpiY + 70);
+        }
+
+        // Bar Chart 1: Hourly Status Behaviour (12:00 AM -> Now)
+        var c1X = 44, c1Y = 252, c1W = W - 88, c1H = 420;
+        drawRoundedRect(ctx, c1X, c1Y, c1W, c1H, 10, '#f8fafc', '#cbd5e1');
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 20px Segoe UI, Arial, sans-serif';
+        ctx.fillText('Hourly Status Behaviour (12:00 AM - ' + data.now_time + ')', c1X + 20, c1Y + 34);
+
+        var legend = [
+            { label: 'Online', color: '#16a34a' },
+            { label: 'Web Slow', color: '#eab308' },
+            { label: 'Blocked / Long / Stuck', color: '#f97316' },
+            { label: 'Down', color: '#dc2626' }
+        ];
+        var lx = c1X + c1W - 500;
+        for (var li = 0; li < legend.length; li++) {
+            ctx.fillStyle = legend[li].color;
+            ctx.fillRect(lx, c1Y + 20, 14, 14);
+            ctx.fillStyle = '#334155';
+            ctx.font = '13px Segoe UI, Arial, sans-serif';
+            ctx.fillText(legend[li].label, lx + 20, c1Y + 32);
+            lx += ctx.measureText(legend[li].label).width + 38;
+        }
+
+        var plotX = c1X + 64, plotY = c1Y + 62, plotW = c1W - 88, plotH = 290;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        for (var g = 0; g <= 4; g++) {
+            var gy = plotY + (plotH * g) / 4;
+            ctx.beginPath();
+            ctx.moveTo(plotX, gy);
+            ctx.lineTo(plotX + plotW, gy);
+            ctx.stroke();
+            ctx.fillStyle = '#64748b';
+            ctx.font = '12px Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText((100 - g * 25) + '%', plotX - 10, gy + 4);
+        }
+        ctx.textAlign = 'left';
+
+        var numHours = nowHour + 1;
+        var slotW = plotW / Math.max(numHours, 1);
+        var barW = Math.min(42, Math.max(14, slotW * 0.62));
+        for (var h = 0; h <= nowHour; h++) {
+            var hk = (h < 10 ? '0' : '') + h;
+            var hd = hours[hk] || null;
+            var bx = plotX + h * slotW + (slotW - barW) / 2;
+            var hLabel = (h === 0) ? '12a' : (h < 12 ? (h + 'a') : (h === 12 ? '12p' : ((h - 12) + 'p')));
+
+            if (!hd || !hd.total) {
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(bx, plotY + plotH - 4, barW, 4);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '11px Segoe UI, Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(hLabel, bx + barW / 2, plotY + plotH + 18);
+                ctx.textAlign = 'left';
+                continue;
+            }
+
+            var t = hd.total;
+            var segs = [
+                { v: hd.online || 0, c: '#16a34a' },
+                { v: hd.slow || 0, c: '#eab308' },
+                { v: (hd.blocked || 0) + (hd.long || 0) + (hd.hung || 0), c: '#f97316' },
+                { v: hd.down || 0, c: '#dc2626' }
+            ];
+            var curBottom = plotY + plotH;
+            for (var si = 0; si < segs.length; si++) {
+                if (segs[si].v <= 0) continue;
+                var sh = (segs[si].v / t) * plotH;
+                ctx.fillStyle = segs[si].c;
+                ctx.fillRect(bx, curBottom - sh, barW, sh);
+                curBottom -= sh;
+            }
+
+            var hrUp = Math.round(((hd.online || 0) / t) * 100);
+            ctx.fillStyle = hrUp >= 95 ? '#15803d' : (hrUp >= 75 ? '#b45309' : '#b91c1c');
+            ctx.font = 'bold 11px Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(hrUp + '%', bx + barW / 2, plotY - 8);
+
+            ctx.fillStyle = '#334155';
+            ctx.font = '12px Segoe UI, Arial, sans-serif';
+            ctx.fillText(hLabel, bx + barW / 2, plotY + plotH + 18);
+            ctx.textAlign = 'left';
+        }
+
+        // Bar Chart 2: Server-by-Server Status Breakdown
+        var c2X = 44, c2Y = 694, c2W = W - 88, c2H = 560;
+        drawRoundedRect(ctx, c2X, c2Y, c2W, c2H, 10, '#f8fafc', '#cbd5e1');
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 20px Segoe UI, Arial, sans-serif';
+        ctx.fillText('Server-by-Server Status Breakdown (12:00 AM - Now)', c2X + 20, c2Y + 34);
+
+        if (srvList.length === 0) {
+            ctx.fillStyle = '#64748b';
+            ctx.font = '16px Segoe UI, Arial, sans-serif';
+            ctx.fillText('No server check records available yet for today.', c2X + 20, c2Y + 78);
+        } else {
+            var maxRows = Math.min(srvList.length, 16);
+            var rowH = Math.min(34, Math.floor((c2H - 64) / maxRows));
+            var barStart = c2X + 190;
+            var barMaxW = c2W - 455;
+            for (var r = 0; r < maxRows; r++) {
+                var sv = srvList[r];
+                var ry = c2Y + 56 + r * rowH;
+                var stTot = Math.max(1, sv.total || 0);
+                var avgMs = Math.round((sv.ms_sum || 0) / stTot);
+                var svUp = (((sv.online || 0) / stTot) * 100).toFixed(1);
+                var issues = (sv.slow || 0) + (sv.blocked || 0) + (sv.long || 0) + (sv.hung || 0) + (sv.down || 0);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 13px Segoe UI, Arial, sans-serif';
+                var nm = String(sv.name || '').slice(0, 20);
+                ctx.fillText(nm, c2X + 20, ry + 17);
+
+                var sSegs = [
+                    { v: sv.online || 0, c: '#16a34a' },
+                    { v: sv.slow || 0, c: '#eab308' },
+                    { v: (sv.blocked || 0) + (sv.long || 0) + (sv.hung || 0), c: '#f97316' },
+                    { v: sv.down || 0, c: '#dc2626' }
+                ];
+                var sx = barStart;
+                var bh = Math.max(12, rowH - 12);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(barStart, ry + 5, barMaxW, bh);
+                for (var ss = 0; ss < sSegs.length; ss++) {
+                    if (sSegs[ss].v <= 0) continue;
+                    var sw = (sSegs[ss].v / stTot) * barMaxW;
+                    ctx.fillStyle = sSegs[ss].c;
+                    ctx.fillRect(sx, ry + 5, sw, bh);
+                    sx += sw;
+                }
+
+                ctx.fillStyle = '#334155';
+                ctx.font = '12px Segoe UI, Arial, sans-serif';
+                ctx.fillText(svUp + '% UP  |  Avg ' + avgMs + 'ms  |  Issues: ' + issues, barStart + barMaxW + 14, ry + 17);
+            }
+        }
+
+        // Incidents Table (Recent today)
+        var c3X = 44, c3Y = 1276, c3W = W - 88, c3H = 415;
+        drawRoundedRect(ctx, c3X, c3Y, c3W, c3H, 10, '#f8fafc', '#cbd5e1');
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 20px Segoe UI, Arial, sans-serif';
+        ctx.fillText('Recent Status Changes & Incidents Today (' + incidents.length + ' total)', c3X + 20, c3Y + 34);
+
+        if (incidents.length === 0) {
+            ctx.fillStyle = '#16a34a';
+            ctx.font = 'bold 16px Segoe UI, Arial, sans-serif';
+            ctx.fillText('All monitored servers remained healthy with zero incidents recorded today.', c3X + 20, c3Y + 78);
+        } else {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(c3X + 20, c3Y + 50, c3W - 40, 28);
+            ctx.fillStyle = '#334155';
+            ctx.font = 'bold 13px Segoe UI, Arial, sans-serif';
+            ctx.fillText('TIME', c3X + 30, c3Y + 69);
+            ctx.fillText('SERVER', c3X + 160, c3Y + 69);
+            ctx.fillText('STATUS', c3X + 340, c3Y + 69);
+            ctx.fillText('DETAILS', c3X + 470, c3Y + 69);
+
+            var recentInc = incidents.slice(-11).reverse();
+            for (var ii = 0; ii < recentInc.length; ii++) {
+                var inc = recentInc[ii];
+                var iy = c3Y + 98 + ii * 28;
+                ctx.fillStyle = '#334155';
+                ctx.font = '12px Segoe UI, Arial, sans-serif';
+                ctx.fillText(String(inc.time || ''), c3X + 30, iy);
+                ctx.font = 'bold 12px Segoe UI, Arial, sans-serif';
+                ctx.fillText(String(inc.server || '').slice(0, 20), c3X + 160, iy);
+                var stLbl = String(inc.status || '').toUpperCase();
+                ctx.fillStyle = stLbl === 'ONLINE' ? '#16a34a' : (stLbl === 'DOWN' ? '#dc2626' : '#d97706');
+                ctx.fillText(stLbl, c3X + 340, iy);
+                ctx.fillStyle = '#475569';
+                ctx.font = '12px Segoe UI, Arial, sans-serif';
+                ctx.fillText(String(inc.reason || '').slice(0, 78), c3X + 470, iy);
+            }
+        }
+
+        // Footer
+        ctx.fillStyle = '#64748b';
+        ctx.font = '13px Segoe UI, Arial, sans-serif';
+        ctx.fillText('Generated by SERP Real-Time Server Monitor on ' + data.date + ' at ' + data.now_time, 44, H - 30);
+
+        var pdfBlob = canvasToPdfBlob(canvas);
+        var dlUrl = URL.createObjectURL(pdfBlob);
+        var a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = 'SERP_Status_Report_' + (data.now_file_ts || data.date) + '.pdf';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(dlUrl); }, 5000);
+    } catch (err) {
+        alert('PDF Report Error: ' + (err && err.message ? err.message : 'Unable to generate report'));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+}
 
 resetTimer();
 runCheck();

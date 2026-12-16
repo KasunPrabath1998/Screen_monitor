@@ -11,6 +11,7 @@ $servers_file = __DIR__ . '/servers.json';
 $sms_state_file = __DIR__ . '/sms_state.json';
 $sms_numbers_file = __DIR__ . '/sms_numbers.json';
 $settings_file = __DIR__ . '/settings.json';
+$daily_history_file = __DIR__ . '/daily_history.json';
 $security_code_hash = '$2y$10$zlvv3cCWOLptX3A6hwUEieA6jxMUwpQzJIRc.PId2CRx2NlAVQFju';
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'check';
@@ -346,6 +347,131 @@ if ($action === 'save_servers') {
 
     file_put_contents($servers_file, json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     echo json_encode(array('ok' => true, 'servers' => $clean));
+    exit;
+}
+
+function loadDailyHistory($file, $today, $now_str = '') {
+    $empty = array(
+        'date' => $today,
+        'started_at' => $now_str !== '' ? $now_str : ($today . ' 00:00:00'),
+        'updated_at' => $now_str,
+        'total_checks' => 0,
+        'hours' => array(),
+        'servers' => array(),
+        'incidents' => array()
+    );
+    if (!file_exists($file)) {
+        return $empty;
+    }
+    $data = json_decode(@file_get_contents($file), true);
+    if (!is_array($data) || !isset($data['date']) || $data['date'] !== $today) {
+        return $empty;
+    }
+    if (!isset($data['hours']) || !is_array($data['hours'])) $data['hours'] = array();
+    if (!isset($data['servers']) || !is_array($data['servers'])) $data['servers'] = array();
+    if (!isset($data['incidents']) || !is_array($data['incidents'])) $data['incidents'] = array();
+    return $data;
+}
+
+function recordDailyHistory(&$history, $results, $now_ts, $checked_at) {
+    $hr = date('H', $now_ts);
+    if (!isset($history['hours'][$hr])) {
+        $history['hours'][$hr] = array(
+            'online' => 0, 'slow' => 0, 'blocked' => 0, 'long' => 0, 'hung' => 0, 'down' => 0,
+            'total' => 0, 'ms_sum' => 0
+        );
+    }
+    $history['updated_at'] = $checked_at;
+    $any_checked = false;
+
+    foreach ($results as $r) {
+        if (empty($r['just_checked'])) {
+            continue;
+        }
+        $any_checked = true;
+        $srv_key = isset($r['name']) ? (string)$r['name'] : 'server';
+        $st = isset($r['status']) ? (string)$r['status'] : 'online';
+        $db = isset($r['db_info']) && is_array($r['db_info']) ? $r['db_info'] : array();
+        $blocked_cnt = isset($db['blocked']) ? (int)$db['blocked'] : 0;
+        $long_cnt = isset($db['long_queries']) ? (int)$db['long_queries'] : 0;
+        $long_min = isset($r['long_query_min']) ? max(1, (int)$r['long_query_min']) : 3;
+        $ms = isset($r['total_ms']) ? (int)$r['total_ms'] : 0;
+
+        if ($st === 'down') {
+            $cat = 'down';
+        } elseif ($st === 'hung') {
+            $cat = 'hung';
+        } elseif ($blocked_cnt > 0) {
+            $cat = 'blocked';
+        } elseif ($long_cnt >= $long_min) {
+            $cat = 'long';
+        } elseif ($st === 'slow') {
+            $cat = 'slow';
+        } else {
+            $cat = 'online';
+        }
+
+        $history['hours'][$hr][$cat]++;
+        $history['hours'][$hr]['total']++;
+        $history['hours'][$hr]['ms_sum'] += $ms;
+
+        if (!isset($history['servers'][$srv_key])) {
+            $history['servers'][$srv_key] = array(
+                'name' => $srv_key,
+                'online' => 0, 'slow' => 0, 'blocked' => 0, 'long' => 0, 'hung' => 0, 'down' => 0,
+                'total' => 0, 'ms_sum' => 0, 'max_ms' => 0, 'last_status' => 'online'
+            );
+        }
+        $prev_cat = isset($history['servers'][$srv_key]['last_status']) ? $history['servers'][$srv_key]['last_status'] : 'online';
+        $history['servers'][$srv_key][$cat]++;
+        $history['servers'][$srv_key]['total']++;
+        $history['servers'][$srv_key]['ms_sum'] += $ms;
+        if ($ms > $history['servers'][$srv_key]['max_ms']) {
+            $history['servers'][$srv_key]['max_ms'] = $ms;
+        }
+        $history['servers'][$srv_key]['last_status'] = $cat;
+
+        if ($cat !== $prev_cat && ($cat !== 'online' || $prev_cat !== 'online')) {
+            $history['incidents'][] = array(
+                'time' => date('h:i:s A', $now_ts),
+                'server' => $srv_key,
+                'status' => $cat,
+                'reason' => isset($r['reason']) ? (string)$r['reason'] : ''
+            );
+            if (count($history['incidents']) > 250) {
+                $history['incidents'] = array_slice($history['incidents'], -250);
+            }
+        }
+    }
+
+    if ($any_checked) {
+        $history['total_checks']++;
+    }
+}
+
+if ($action === 'daily_report') {
+    $now_ts = time();
+    $today = date('Y-m-d', $now_ts);
+    $history = loadDailyHistory($daily_history_file, $today, date('Y-m-d H:i:s', $now_ts));
+    if (empty($history['servers']) && file_exists($sms_state_file)) {
+        $st_data = json_decode(@file_get_contents($sms_state_file), true);
+        if (is_array($st_data)) {
+            foreach ($st_data as $k => $v) {
+                if ($k === '__test_down' || !is_array($v) || !isset($v['last_result'])) continue;
+                $lr = $v['last_result'];
+                $lr['just_checked'] = true;
+                recordDailyHistory($history, array($lr), $now_ts, date('Y-m-d H:i:s', $now_ts));
+            }
+        }
+    }
+    echo json_encode(array(
+        'ok' => true,
+        'date' => $today,
+        'now_time' => date('h:i:s A', $now_ts),
+        'now_file_ts' => date('Y-m-d_H-i', $now_ts),
+        'now_hour' => (int)date('G', $now_ts),
+        'history' => $history
+    ));
     exit;
 }
 
@@ -998,6 +1124,13 @@ function safeJsonEncode($data, $flags = 0) {
 
 if (!$test_down && !isset($_GET['from_worker'])) {
     unset($sms_state['__test_down']);
+}
+
+if (!$test_down) {
+    $today_str = date('Y-m-d', $now_ts);
+    $daily_hist = loadDailyHistory($daily_history_file, $today_str, $checked_at);
+    recordDailyHistory($daily_hist, $results, $now_ts, $checked_at);
+    @file_put_contents($daily_history_file, safeJsonEncode($daily_hist, JSON_PRETTY_PRINT));
 }
 
 file_put_contents($sms_state_file, safeJsonEncode($sms_state, JSON_PRETTY_PRINT));
