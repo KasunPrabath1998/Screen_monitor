@@ -378,9 +378,12 @@ function recordDailyHistory(&$history, $results, $now_ts, $checked_at) {
     if (!isset($history['hours'][$hr])) {
         $history['hours'][$hr] = array(
             'online' => 0, 'slow' => 0, 'blocked' => 0, 'long' => 0, 'hung' => 0, 'down' => 0,
+            'web_down' => 0, 'db_down' => 0,
             'total' => 0, 'ms_sum' => 0
         );
     }
+    if (!isset($history['hours'][$hr]['web_down'])) $history['hours'][$hr]['web_down'] = 0;
+    if (!isset($history['hours'][$hr]['db_down'])) $history['hours'][$hr]['db_down'] = 0;
     $history['updated_at'] = $checked_at;
     $any_checked = false;
 
@@ -391,20 +394,24 @@ function recordDailyHistory(&$history, $results, $now_ts, $checked_at) {
         $any_checked = true;
         $srv_key = isset($r['name']) ? (string)$r['name'] : 'server';
         $st = isset($r['status']) ? (string)$r['status'] : 'online';
+        $reason_str = isset($r['reason']) ? (string)$r['reason'] : '';
         $db = isset($r['db_info']) && is_array($r['db_info']) ? $r['db_info'] : array();
         $blocked_cnt = isset($db['blocked']) ? (int)$db['blocked'] : 0;
         $long_cnt = isset($db['long_queries']) ? (int)$db['long_queries'] : 0;
         $long_min = isset($r['long_query_min']) ? max(1, (int)$r['long_query_min']) : 3;
         $ms = isset($r['total_ms']) ? (int)$r['total_ms'] : 0;
 
+        $is_db_down_ev = ($st === 'down') && (strpos($reason_str, 'DB Down') !== false || (isset($db['db_ok']) && $db['db_ok'] === false));
+        $is_web_down_ev = ($st === 'down') && (!$is_db_down_ev || strpos($reason_str, 'Web Server Down') !== false);
+
         if ($st === 'down') {
             $cat = 'down';
-        } elseif ($st === 'hung') {
-            $cat = 'hung';
         } elseif ($blocked_cnt > 0) {
             $cat = 'blocked';
         } elseif ($long_cnt >= $long_min) {
             $cat = 'long';
+        } elseif ($st === 'hung') {
+            $cat = 'hung';
         } elseif ($st === 'slow') {
             $cat = 'slow';
         } else {
@@ -412,6 +419,8 @@ function recordDailyHistory(&$history, $results, $now_ts, $checked_at) {
         }
 
         $history['hours'][$hr][$cat]++;
+        if ($is_web_down_ev) $history['hours'][$hr]['web_down']++;
+        if ($is_db_down_ev) $history['hours'][$hr]['db_down']++;
         $history['hours'][$hr]['total']++;
         $history['hours'][$hr]['ms_sum'] += $ms;
 
@@ -419,11 +428,16 @@ function recordDailyHistory(&$history, $results, $now_ts, $checked_at) {
             $history['servers'][$srv_key] = array(
                 'name' => $srv_key,
                 'online' => 0, 'slow' => 0, 'blocked' => 0, 'long' => 0, 'hung' => 0, 'down' => 0,
+                'web_down' => 0, 'db_down' => 0,
                 'total' => 0, 'ms_sum' => 0, 'max_ms' => 0, 'last_status' => 'online'
             );
         }
+        if (!isset($history['servers'][$srv_key]['web_down'])) $history['servers'][$srv_key]['web_down'] = 0;
+        if (!isset($history['servers'][$srv_key]['db_down'])) $history['servers'][$srv_key]['db_down'] = 0;
         $prev_cat = isset($history['servers'][$srv_key]['last_status']) ? $history['servers'][$srv_key]['last_status'] : 'online';
         $history['servers'][$srv_key][$cat]++;
+        if ($is_web_down_ev) $history['servers'][$srv_key]['web_down']++;
+        if ($is_db_down_ev) $history['servers'][$srv_key]['db_down']++;
         $history['servers'][$srv_key]['total']++;
         $history['servers'][$srv_key]['ms_sum'] += $ms;
         if ($ms > $history['servers'][$srv_key]['max_ms']) {
@@ -432,11 +446,12 @@ function recordDailyHistory(&$history, $results, $now_ts, $checked_at) {
         $history['servers'][$srv_key]['last_status'] = $cat;
 
         if ($cat !== $prev_cat && ($cat !== 'online' || $prev_cat !== 'online')) {
+            $inc_status = $is_db_down_ev && !$is_web_down_ev ? 'db_down' : ($is_web_down_ev ? 'web_down' : $cat);
             $history['incidents'][] = array(
                 'time' => date('h:i:s A', $now_ts),
                 'server' => $srv_key,
-                'status' => $cat,
-                'reason' => isset($r['reason']) ? (string)$r['reason'] : ''
+                'status' => $inc_status,
+                'reason' => $reason_str
             );
             if (count($history['incidents']) > 250) {
                 $history['incidents'] = array_slice($history['incidents'], -250);
@@ -464,12 +479,24 @@ if ($action === 'daily_report') {
             }
         }
     }
+    $srv_list_cfg = loadServers($servers_file);
+    $srv_long_map = array();
+    $default_long_sec = 10;
+    foreach ($srv_list_cfg as $sc) {
+        if (!empty($sc['name'])) {
+            $ls = isset($sc['long_query_sec']) && (int)$sc['long_query_sec'] >= 1 ? (int)$sc['long_query_sec'] : 10;
+            $srv_long_map[(string)$sc['name']] = $ls;
+            $default_long_sec = $ls;
+        }
+    }
     echo json_encode(array(
         'ok' => true,
         'date' => $today,
         'now_time' => date('h:i:s A', $now_ts),
         'now_file_ts' => date('Y-m-d_H-i', $now_ts),
         'now_hour' => (int)date('G', $now_ts),
+        'long_sec' => $default_long_sec,
+        'server_long_sec' => $srv_long_map,
         'history' => $history
     ));
     exit;
